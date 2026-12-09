@@ -11,6 +11,10 @@ PostgreSQL + Flyway, autenticación JWT y documentación OpenAPI/Swagger.
   con detalle por campo.
 - Listado de reservas con filtro por **sala** y por **fecha**, con **paginación**.
 - Los endpoints que **crean o cancelan** requieren **JWT**; los de **consulta** son públicos.
+- **Autorización por roles**: crear salas requiere rol **`ADMIN`** (un `USER` autenticado recibe
+  **403**).
+- **Refresh tokens**: el login devuelve un *access token* corto y un *refresh token* largo;
+  `POST /api/auth/refresh` emite un nuevo *access token* sin volver a introducir credenciales.
 
 ---
 
@@ -86,7 +90,8 @@ La configuración tiene valores por defecto para desarrollo local; se pueden sob
 | `DB_USER` / `DB_PASSWORD` | `sala` / `sala` | Credenciales de BD |
 | `SERVER_PORT` | `8080` | Puerto HTTP |
 | `JWT_SECRET` | *(valor de desarrollo)* | Secreto HMAC (mín. 32 bytes). **Cambiar en producción** |
-| `JWT_EXPIRATION_MS` | `3600000` | Validez del token (1 h) |
+| `JWT_EXPIRATION_MS` | `900000` | Validez del *access token* (15 min) |
+| `JWT_REFRESH_EXPIRATION_MS` | `604800000` | Validez del *refresh token* (7 días) |
 
 ---
 
@@ -94,9 +99,10 @@ La configuración tiene valores por defecto para desarrollo local; se pueden sob
 
 | Método | Ruta | Auth | Descripción |
 |--------|------|------|-------------|
-| POST | `/api/auth/register` | Público | Registra un usuario (rol `USER`) |
-| POST | `/api/auth/login` | Público | Devuelve un token JWT |
-| POST | `/api/salas` | **JWT** | Crea una sala |
+| POST | `/api/auth/register` | Público | Registra un usuario (siempre rol `USER`) |
+| POST | `/api/auth/login` | Público | Devuelve un *access token* + *refresh token* |
+| POST | `/api/auth/refresh` | Público | Nuevo *access token* a partir de un *refresh token* |
+| POST | `/api/salas` | **JWT (ADMIN)** | Crea una sala |
 | GET | `/api/salas` | Público | Lista las salas |
 | POST | `/api/reservas` | **JWT** | Crea una reserva (409 si hay solape) |
 | GET | `/api/reservas` | Público | Lista reservas con filtros y paginación |
@@ -127,16 +133,27 @@ curl "http://localhost:8080/api/reservas?salaId=1&fecha=2026-12-01&page=0&size=1
 
 # 5) Cancelar una reserva (requiere JWT)
 curl -X DELETE http://localhost:8080/api/reservas/1 -H "Authorization: Bearer $TOKEN"
+
+# 6) Renovar el access token con el refresh token (el login lo devuelve en "refreshToken")
+REFRESH=$(curl -s -X POST http://localhost:8080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"admin123"}' | jq -r .refreshToken)
+curl -X POST http://localhost:8080/api/auth/refresh \
+  -H 'Content-Type: application/json' \
+  -d "{\"refreshToken\":\"$REFRESH\"}"
 ```
 
 ---
 
 ## Modelo de datos
 
-- **usuarios** — `id`, `username` (único), `password` (hash BCrypt), `rol`, `created_at`.
+- **usuarios** — `id`, `username` (único), `password` (hash BCrypt), `rol` (`ADMIN`/`USER`),
+  `created_at`.
 - **salas** — `id`, `nombre` (único), `ubicacion`, `capacidad`, `activa`, `created_at`.
 - **reservas** — `id`, `sala_id` (FK), `responsable`, `inicio`, `fin`, `estado`
   (`ACTIVA`/`CANCELADA`), `created_at`.
+- **refresh_tokens** — `id`, `token` (único, opaco), `usuario_id` (FK), `expira_en`, `revocado`,
+  `created_at`.
 
 **Regla de solape:** dos reservas `ACTIVA` de la misma sala no pueden solaparse. Se garantiza en
 dos niveles: validación en el servicio (respuesta 409 clara) y una *exclusion constraint* de
@@ -152,8 +169,9 @@ mvn test
 ```
 
 - **Unitarios** (JUnit 5 + Mockito): lógica de reservas y del servicio JWT.
-- **Integración** (`@SpringBootTest` + MockMvc): flujo completo sobre un **PostgreSQL real**
-  levantado con **Testcontainers**, con las migraciones Flyway aplicadas.
+- **Integración** (`@SpringBootTest` + MockMvc): flujo completo de reservas sobre un **PostgreSQL
+  real** levantado con **Testcontainers**, con las migraciones Flyway aplicadas; más autorización
+  por roles (un `USER` no puede crear salas → 403) y el flujo de *refresh token*.
 
 > Los tests de integración requieren **Docker en ejecución**. El proyecto fija la versión de la
 > API de Docker (`api.version=1.44` vía Surefire) para ser compatible con Docker Engine 29+.
@@ -175,6 +193,12 @@ mvn test
   crea, lo que permite reservar en nombre de terceros.
 - **Autenticación JWT stateless** con usuarios en base de datos y contraseñas con BCrypt. Las
   consultas (GET) son públicas; crear y cancelar requieren token. Se exponen `register` y `login`.
+- **Autorización por roles.** El rol se modela como enum (`ADMIN`/`USER`) y crear salas exige
+  `ADMIN`. El registro público crea **siempre** `USER`: los administradores se aprovisionan por
+  semilla/migración, no desde un endpoint abierto, para evitar la escalada de privilegios.
+- **Refresh tokens opacos y persistidos.** El *access token* es corto (15 min) y el *refresh
+  token* es un valor opaco guardado en base de datos (no un JWT), lo que permite **revocarlo**.
+  Así se acorta la ventana de un token robado sin obligar al usuario a re-autenticarse a menudo.
 - **Esquema gobernado por Flyway** (`ddl-auto=validate`): la base de datos es la fuente de verdad
   del esquema y Hibernate solo valida el mapeo.
 - **Errores consistentes** con `ProblemDetail` (RFC-7807) y un manejador centralizado; los errores
@@ -187,7 +211,9 @@ mvn test
 
 ## Qué haría con más tiempo
 
-- **Autorización por roles más fina** (p. ej. que solo un `ADMIN` pueda crear salas) y *refresh tokens*.
+- **Autorización por roles aún más fina** y *rotación de refresh tokens* con endpoint de *logout*
+  (la base —roles `ADMIN`/`USER` y refresh tokens revocables— ya está implementada; ver
+  *Funcionalidad* y *Decisiones tomadas*).
 - **Más reglas de negocio**: impedir reservas en el pasado, duración máxima, horarios permitidos y  validar que la sala esté activa.
 - **Zona horaria explícita** en el filtro por fecha (hoy se interpreta en UTC).
 - **Mayor cobertura de pruebas**: tests de capa web aislada (`@WebMvcTest`), más casos borde y un escenario de concurrencia real contra la *exclusion constraint*.

@@ -1,7 +1,7 @@
 # Memory.md — Memoria del proyecto
 
 > Decisiones, modelo de datos y aprendizajes que deben persistir entre sesiones.
-> Última actualización: 2026-11-24.
+> Última actualización: 2026-12-09.
 
 ## Contexto
 - Proyecto greenfield. Repo en GitHub: `git@github.com:eneskrlos/sala-reserva.git`.
@@ -22,6 +22,12 @@
   `inicio < fin_existente AND fin > inicio_existente`.
 - **Auth**: usuarios en BD (semilla con BCrypt). Endpoints `login` y `register` públicos.
   GET públicos; POST/DELETE requieren JWT.
+- **Roles** (Task 8): `register` crea **siempre** `USER` (no se elige rol desde el endpoint
+  público); los `ADMIN` se crean por semilla/migración. `POST /api/salas` requiere rol `ADMIN`
+  (resto de POST/DELETE solo requieren estar autenticado). Un `USER` creando sala → **403**.
+- **Refresh tokens** (Task 8): dos tokens. Access token corto (15 min) para cada request; refresh
+  token largo (7 días), **opaco** (UUID), **persistido** en BD y **revocable**. `POST
+  /api/auth/refresh` (público) devuelve un nuevo access token a partir de un refresh válido.
 
 ## Modelo de datos (detalle)
 ### usuarios
@@ -30,8 +36,20 @@
 | id | BIGSERIAL | PK |
 | username | VARCHAR | UNIQUE, NOT NULL |
 | password | VARCHAR | NOT NULL (hash BCrypt) |
-| rol | VARCHAR | NOT NULL, DEFAULT 'USER' |
+| rol | VARCHAR | NOT NULL, DEFAULT 'USER'. Mapeado a enum `RolUsuario` (`ADMIN`/`USER`) con `@Enumerated(STRING)` |
 | created_at | TIMESTAMPTZ | DEFAULT now() |
+
+### refresh_tokens (Task 8, migración `V3__refresh_token.sql`)
+| Columna | Tipo | Notas |
+|---|---|---|
+| id | BIGINT IDENTITY | PK |
+| token | VARCHAR(255) | UNIQUE, NOT NULL (UUID opaco) |
+| usuario_id | BIGINT | FK → usuarios(id), NOT NULL, `ON DELETE CASCADE` |
+| expira_en | TIMESTAMPTZ | NOT NULL |
+| revocado | BOOLEAN | NOT NULL, DEFAULT false |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() |
+
+Índice `idx_refresh_tokens_usuario` por `(usuario_id)`.
 
 ### salas
 | Columna | Tipo | Notas |
@@ -84,7 +102,7 @@ Handler (ProblemDetail RFC-7807), Builder, Dependency Injection, Filter Chain (J
   tests); las salas de demo se crean vía API.
 - **Seguridad JWT** (Task 3): jjwt 0.12.6 (API nueva `Jwts.builder().signWith(key)` y
   `Jwts.parser().verifyWith(key)`). Secreto en `app.jwt.secret` (env `JWT_SECRET`), expiración
-  `app.jwt.expiration-ms` (default 1h). Token firma HS384/HS256 según tamaño de clave.
+  `app.jwt.expiration-ms` (default **15 min** desde Task 8; antes 1h). Token firma HS384/HS256 según tamaño de clave.
   `register` crea usuarios con rol `USER`; login usa `AuthenticationManager` + `UsuarioDetailsService`.
 - **Rutas públicas**: `/api/auth/**`, Swagger/OpenAPI, GET de `/api/salas/**` y `/api/reservas/**`,
   y **`/error`**. `/error` es necesario en la lista: ante un 404, Spring reenvía a `/error` y
@@ -109,7 +127,8 @@ Handler (ProblemDetail RFC-7807), Builder, Dependency Injection, Filter Chain (J
 - **Tests** (Task 6): unitarios con Mockito (`ReservaServiceTest`, `JwtServiceTest`) e
   integración `ReservaIntegrationTest` (`@SpringBootTest` + `@AutoConfigureMockMvc` +
   Testcontainers `PostgreSQLContainer` con `@ServiceConnection`, que corre las migraciones
-  reales). Login como `admin` semilla para obtener el token dentro del test. 14 tests en total.
+  reales). Login como `admin` semilla para obtener el token dentro del test. 14 tests en Task 6
+  (17 en total tras Task 8).
 - **IMPORTANTE — compatibilidad Docker 29 + Testcontainers**: docker-java (gestionado por Spring
   Boot 3.3.5) hace el *ping* con API **1.32**, que Docker Engine 29 rechaza (mínimo **1.44**).
   Solución aplicada: propiedad de sistema `api.version=1.44` inyectada al JVM de tests vía
@@ -120,6 +139,22 @@ Handler (ProblemDetail RFC-7807), Builder, Dependency Injection, Filter Chain (J
 - **Documentación** (Task 7): `README.md` con ejecución, variables de entorno, endpoints,
   ejemplos `curl`, modelo de datos, tests y las secciones para el evaluador (decisiones, qué haría
   con más tiempo, uso de IA).
-- **Estado del proyecto**: completadas las 7 tareas (bootstrap, esquema BD, seguridad JWT, salas,
-  reservas, tests, README). Flujo de trabajo: rama `task-<n>-<nombre>` desde `develop`, reporte +
+- **Roles + refresh tokens** (Task 8): autorización por roles con enum `RolUsuario` y
+  `@Enumerated(STRING)`; en `SecurityConfig`, `.requestMatchers(HttpMethod.POST, "/api/salas")
+  .hasRole("ADMIN")` **antes** de `anyRequest().authenticated()` (el orden importa). Clave:
+  `hasRole("ADMIN")` añade solo el prefijo `ROLE_`, que casa con la autoridad `ROLE_ADMIN` que ya
+  genera `UsuarioDetailsService` (no usar `ROLE_ADMIN` en `hasRole`, sería doble prefijo). El 403
+  lo emite el `accessDeniedHandler` de `SecurityConfig`. Refresh token **opaco/persistido** (no
+  JWT) para poder **revocarlo**; `RefreshToken.usuario` es `@ManyToOne(LAZY)` con `@JoinColumn`
+  (no `@Column`), y `validar(...)` es `@Transactional(readOnly=true)` + `RefreshTokenResponse`
+  expone `username` (String), nunca la entidad `Usuario` (evita `LazyInitializationException` y no
+  filtra el hash). `expira_en` como `OffsetDateTime` (coherente con `TIMESTAMPTZ`). `JwtProperties`
+  gana `refreshExpirationMs` (`app.jwt.refresh-expiration-ms`); access a 15 min, refresh a 7 días.
+  Test: `AuthMejorasIntegrationTest`. **Gotcha de tests**: `import org.junit.jupiter.api.Test`
+  (NO `org.junit.Test` de JUnit 4 — compila por classpath transitivo pero el motor Jupiter no lo
+  ejecuta → `Tests run: 0` en silencio); el header `Authorization` necesita `"Bearer "` **con
+  espacio**; no asseres desigualdad del token refrescado (el `issuedAt` es por segundos, puede
+  salir idéntico).
+- **Estado del proyecto**: completadas las 7 tareas base + Task 8 (mejora roles + refresh tokens).
+  17 tests en verde. Flujo de trabajo: rama `task-<n>-<nombre>` desde `develop`, reporte +
   confirmación por tarea, merge a `develop` por Claude, **push siempre por el usuario**.

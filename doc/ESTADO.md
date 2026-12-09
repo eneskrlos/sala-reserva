@@ -1,7 +1,7 @@
 # ESTADO.md — Tablero de progreso
 
 > Estado de cada tarea del proyecto. Se actualiza al cerrar cada tarea.
-> Última actualización: 2026-11-24.
+> Última actualización: 2026-12-09.
 
 Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuario)
 
@@ -15,6 +15,7 @@ Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuar
 | 5 | Módulo Reservas (crear/cancelar/listar) | `task-5-reservas` | ✅ Hecha | Sí (mergeado a develop) |
 | 6 | Tests (≥3, incl. integración MockMvc) | `task-6-tests` | ✅ Hecha | Sí (mergeado a develop) |
 | 7 | README + documentación | `task-7-readme` | ✅ Hecha | Sí (mergeado a develop) |
+| 8 | Mejora: Autorización por roles (ADMIN) + Refresh tokens | `feature/task-8-roles-refresh-tokens` | ✅ Hecha | Pendiente (commit/push por el usuario) |
 
 ## Bitácora
 - **2026-11-24** — Inicio del proyecto. Lectura de `promt_init.txt`, confirmación de decisiones
@@ -62,3 +63,15 @@ Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuar
   `curl`, modelo de datos y regla de solape, cómo correr los tests, y las secciones dirigidas al
   evaluador en primera persona (decisiones tomadas, qué haría con más tiempo y cómo usé la IA).
   **Mergeado a develop (pusheado). Proyecto completo en GitHub.**
+- **2026-12-09** — Task 8 (mejora: roles + refresh tokens), dos de los puntos de "qué haría con
+  más tiempo". **Autorización por roles**: `rol` migra de `String` a enum `RolUsuario`
+  (`ADMIN`/`USER`, `@Enumerated(STRING)`); `POST /api/salas` exige `hasRole("ADMIN")` en
+  `SecurityConfig`; `register` crea **siempre** `USER` y `RegisterRequest` queda solo con
+  `username`+`password` (sin auto-asignación de rol desde el endpoint público). **Refresh
+  tokens**: migración `V3__refresh_token.sql` (tabla `refresh_tokens`), entidad `RefreshToken`,
+  `RefreshTokenRepository`, `RefreshTokenService` (crear/validar/revocar; token opaco UUID,
+  persistido y revocable), `AuthResponse` ampliado con `refreshToken`, nuevo endpoint público
+  `POST /api/auth/refresh`, access token a 15 min y refresh a 7 días (`JwtProperties`). Tests:
+  `AuthMejorasIntegrationTest` (3: USER→403 al crear sala, flujo login→refresh→token válido,
+  refresh inválido→400). **Suite completa: 17 tests en verde.** Verificado con `mvn test`
+  (Testcontainers Postgres). **Commit y push pendientes (los realiza el usuario).**
