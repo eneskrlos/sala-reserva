@@ -1,7 +1,7 @@
 # Memory.md — Memoria del proyecto
 
 > Decisiones, modelo de datos y aprendizajes que deben persistir entre sesiones.
-> Última actualización: 2026-12-09.
+> Última actualización: 2026-12-13.
 
 ## Contexto
 - Proyecto greenfield. Repo en GitHub: `git@github.com:eneskrlos/sala-reserva.git`.
@@ -28,6 +28,13 @@
 - **Refresh tokens** (Task 8): dos tokens. Access token corto (15 min) para cada request; refresh
   token largo (7 días), **opaco** (UUID), **persistido** en BD y **revocable**. `POST
   /api/auth/refresh` (público) devuelve un nuevo access token a partir de un refresh válido.
+- **Reglas de negocio de reservas** (Task 9): al crear una reserva, además del solape (409) se
+  validan (todas → **400** vía `ReglaNegocioException`): (1) la **sala debe estar activa**;
+  (2) **no se reserva en el pasado** (`inicio` ≥ `now`); (3) **duración máxima 4 h**; (4) la franja
+  debe estar dentro del **horario permitido 09:00–18:00** y **no cruzar la medianoche** (inicio y
+  fin el mismo día). El horario se evalúa sobre la **hora local del offset enviado** (no hay zona
+  horaria de servidor). Límites configurables en `app.reservas` (`hora-apertura`, `hora-cierre`,
+  `duracion-maxima`).
 
 ## Modelo de datos (detalle)
 ### usuarios
@@ -155,6 +162,20 @@ Handler (ProblemDetail RFC-7807), Builder, Dependency Injection, Filter Chain (J
   ejecuta → `Tests run: 0` en silencio); el header `Authorization` necesita `"Bearer "` **con
   espacio**; no asseres desigualdad del token refrescado (el `issuedAt` es por segundos, puede
   salir idéntico).
-- **Estado del proyecto**: completadas las 7 tareas base + Task 8 (mejora roles + refresh tokens).
-  17 tests en verde. Flujo de trabajo: rama `task-<n>-<nombre>` desde `develop`, reporte +
-  confirmación por tarea, merge a `develop` por Claude, **push siempre por el usuario**.
+- **Reglas de negocio** (Task 9): validaciones en `ReservaService.validarReglas(sala, request)`,
+  invocado al inicio de `crear(...)` antes del chequeo de solape. Orden: sala activa → `fin>inicio`
+  → no-pasado → duración máx. → mismo día → ventana horaria. Límites externalizados en
+  `ReglasReservaProperties` (record `@ConfigurationProperties("app.reservas")`:
+  `LocalTime horaApertura`, `LocalTime horaCierre`, `Duration duracionMaxima`), habilitado en
+  `SecurityConfig` junto a `JwtProperties` (`@EnableConfigurationProperties({...})`). La ventana se
+  compara con `inicio.toLocalTime()`/`fin.toLocalTime()` (hora local del offset) y el mismo-día con
+  `toLocalDate()`. **Gotcha de tests**: las fechas fijas `2026-12-01` quedaron en el pasado (hoy
+  2026-12-13) y rompían la regla de "no-pasado"; se migraron a **fechas dinámicas a futuro**
+  (`OffsetDateTime.now().plusDays(7).withHour(10)...` en el unitario; `LocalDate.now().plusDays(7)`
+  en el de integración). `ReservaServiceTest` ya **no** usa `@InjectMocks`: construye el servicio en
+  `@BeforeEach` con un `ReglasReservaProperties` real (09:00/18:00/PT4H) porque un record no se
+  autoinyecta bien como mock.
+- **Estado del proyecto**: completadas las 7 tareas base + Task 8 (roles + refresh tokens) + Task 9
+  (reglas de negocio de reservas). **22 tests en verde.** Flujo de trabajo: rama
+  `task-<n>-<nombre>` desde `develop`, reporte + confirmación por tarea, merge a `develop` por
+  Claude, **push siempre por el usuario**.

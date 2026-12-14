@@ -29,6 +29,11 @@ app:
     secret: ${JWT_SECRET:cambiar-este-secreto-super-seguro-para-sala-reserva-jwt-2026}
     expiration-ms: ${JWT_EXPIRATION_MS:900000}   # 15 min (access)
     refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000} # 7 días (refresh)
+  # Reglas de negocio de reservas (la ventana horaria usa la hora local del offset enviado)
+  reservas:
+    hora-apertura: ${RESERVAS_HORA_APERTURA:09:00}     # inicio no antes de esta hora
+    hora-cierre: ${RESERVAS_HORA_CIERRE:18:00}         # fin no después de esta hora
+    duracion-maxima: ${RESERVAS_DURACION_MAXIMA:PT4H}  # duración máxima (ISO-8601, 4 h)
 
 # Documentación OpenAPI / Swagger UI
 springdoc:

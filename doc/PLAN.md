@@ -57,6 +57,13 @@ Cada tarea se desarrolla en su rama `task-<n>-<nombre>` (desde `develop`), termi
 - **Task 6 — `task-6-tests`**: ≥3 tests, incl. integración MockMvc.
 - **Task 7 — `task-7-readme`**: README completo (req. 7).
 
+### Mejoras posteriores al alcance base
+- **Task 8 — `feature/task-8-roles-refresh-tokens`**: autorización por roles (`ADMIN`/`USER`;
+  crear salas exige `ADMIN`) y refresh tokens opacos/persistidos/revocables (`POST /api/auth/refresh`).
+- **Task 9 — `task-9-reglas-negocio-reservas`**: reglas de negocio al crear reserva (sala activa,
+  no reservar en el pasado, duración máxima 4 h, horario permitido 09:00–18:00 sin cruzar medianoche);
+  todas devuelven 400. Límites configurables en `app.reservas`.
+
 ## Verificación end-to-end
 ```bash
 docker compose up -d db

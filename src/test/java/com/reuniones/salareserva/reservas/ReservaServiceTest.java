@@ -18,13 +18,15 @@ import com.reuniones.salareserva.salas.domain.SalaRepository;
 import com.reuniones.salareserva.shared.exception.RecursoNoEncontradoException;
 import com.reuniones.salareserva.shared.exception.ReglaNegocioException;
 import com.reuniones.salareserva.shared.exception.SolapeReservaException;
+import java.time.Duration;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -38,11 +40,21 @@ class ReservaServiceTest {
     @Mock
     private SalaRepository salaRepository;
 
-    @InjectMocks
     private ReservaService reservaService;
 
-    private final OffsetDateTime inicio = OffsetDateTime.of(2026, 12, 1, 10, 0, 0, 0, ZoneOffset.UTC);
-    private final OffsetDateTime fin = OffsetDateTime.of(2026, 12, 1, 11, 0, 0, 0, ZoneOffset.UTC);
+    // Mismos límites que application.yml: 09:00–18:00 y 4 h máx.
+    private final ReglasReservaProperties reglas =
+            new ReglasReservaProperties(LocalTime.of(9, 0), LocalTime.of(18, 0), Duration.ofHours(4));
+
+    // Fecha futura (evita chocar con la regla de "no en el pasado"); franja 10:00–11:00 UTC válida.
+    private final OffsetDateTime inicio =
+            OffsetDateTime.now(ZoneOffset.UTC).plusDays(7).withHour(10).withMinute(0).withSecond(0).withNano(0);
+    private final OffsetDateTime fin = inicio.plusHours(1);
+
+    @BeforeEach
+    void setUp() {
+        reservaService = new ReservaService(reservaRepository, salaRepository, reglas);
+    }
 
     private Sala salaExistente() {
         return Sala.builder().id(1L).nombre("Sala A").activa(true).build();
@@ -101,6 +113,54 @@ class ReservaServiceTest {
 
         assertThatThrownBy(() -> reservaService.crear(request(inicio, fin)))
                 .isInstanceOf(RecursoNoEncontradoException.class);
+    }
+
+    @Test
+    @DisplayName("Lanza 400 cuando la sala está inactiva")
+    void crearSalaInactiva() {
+        Sala inactiva = Sala.builder().id(1L).nombre("Sala A").activa(false).build();
+        when(salaRepository.findById(1L)).thenReturn(Optional.of(inactiva));
+
+        assertThatThrownBy(() -> reservaService.crear(request(inicio, fin)))
+                .isInstanceOf(ReglaNegocioException.class);
+
+        verify(reservaRepository, never()).existeSolape(anyLong(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Lanza 400 cuando el inicio está en el pasado")
+    void crearEnPasado() {
+        when(salaRepository.findById(1L)).thenReturn(Optional.of(salaExistente()));
+        OffsetDateTime pasadoIni = OffsetDateTime.now(ZoneOffset.UTC).minusHours(2);
+        OffsetDateTime pasadoFin = OffsetDateTime.now(ZoneOffset.UTC).minusHours(1);
+
+        assertThatThrownBy(() -> reservaService.crear(request(pasadoIni, pasadoFin)))
+                .isInstanceOf(ReglaNegocioException.class);
+
+        verify(reservaRepository, never()).existeSolape(anyLong(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Lanza 400 cuando la duración supera el máximo (4 h)")
+    void crearDuracionExcesiva() {
+        when(salaRepository.findById(1L)).thenReturn(Optional.of(salaExistente()));
+        // 10:00–15:00 (5 h): dentro del horario pero supera las 4 h permitidas.
+        assertThatThrownBy(() -> reservaService.crear(request(inicio, inicio.plusHours(5))))
+                .isInstanceOf(ReglaNegocioException.class);
+
+        verify(reservaRepository, never()).existeSolape(anyLong(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Lanza 400 cuando la franja está fuera del horario permitido")
+    void crearFueraDeHorario() {
+        when(salaRepository.findById(1L)).thenReturn(Optional.of(salaExistente()));
+        // 08:00–09:00: el inicio es anterior a la hora de apertura (09:00).
+        OffsetDateTime temprano = inicio.withHour(8);
+        assertThatThrownBy(() -> reservaService.crear(request(temprano, temprano.plusHours(1))))
+                .isInstanceOf(ReglaNegocioException.class);
+
+        verify(reservaRepository, never()).existeSolape(anyLong(), any(), any());
     }
 
     @Test

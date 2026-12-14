@@ -1,7 +1,7 @@
 # ESTADO.md — Tablero de progreso
 
 > Estado de cada tarea del proyecto. Se actualiza al cerrar cada tarea.
-> Última actualización: 2026-12-09.
+> Última actualización: 2026-12-13.
 
 Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuario)
 
@@ -16,6 +16,7 @@ Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuar
 | 6 | Tests (≥3, incl. integración MockMvc) | `task-6-tests` | ✅ Hecha | Sí (mergeado a develop) |
 | 7 | README + documentación | `task-7-readme` | ✅ Hecha | Sí (mergeado a develop) |
 | 8 | Mejora: Autorización por roles (ADMIN) + Refresh tokens | `feature/task-8-roles-refresh-tokens` | ✅ Hecha | Pendiente (commit/push por el usuario) |
+| 9 | Mejora: Reglas de negocio de reservas (pasado, duración máx., horario, sala activa) | `task-9-reglas-negocio-reservas` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
 
 ## Bitácora
 - **2026-11-24** — Inicio del proyecto. Lectura de `promt_init.txt`, confirmación de decisiones
@@ -75,3 +76,15 @@ Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuar
   `AuthMejorasIntegrationTest` (3: USER→403 al crear sala, flujo login→refresh→token válido,
   refresh inválido→400). **Suite completa: 17 tests en verde.** Verificado con `mvn test`
   (Testcontainers Postgres). **Commit y push pendientes (los realiza el usuario).**
+- **2026-12-13** — Task 9 (mejora: reglas de negocio de reservas), otro punto de "qué haría con
+  más tiempo". Cuatro validaciones nuevas en `ReservaService.crear(...)`, todas HTTP **400** vía
+  `ReglaNegocioException`: (1) **sala activa** (`activa=false` -> 400); (2) **no reservar en el
+  pasado** (`inicio` anterior a `now`); (3) **duración máxima** (4 h); (4) **horario permitido**
+  (09:00-18:00, hora local del offset enviado) y la reserva **no cruza la medianoche** (mismo día).
+  Límites externalizados en `ReglasReservaProperties` (`app.reservas`: `hora-apertura`,
+  `hora-cierre`, `duracion-maxima`) con defaults en `application.yml` (mismo patrón que
+  `JwtProperties`). Tests: +4 unitarios en `ReservaServiceTest` (sala inactiva, pasado, duración,
+  horario) y +1 de integración (`crearReservaEnPasadoDevuelve400`); además se migraron las fechas
+  fijas de los tests (`2026-12-01`, ya pasadas) a **fechas dinámicas a futuro** para no chocar con
+  la nueva regla. **Suite completa: 22 tests en verde.** Verificado con `mvn test` (Testcontainers
+  Postgres). **Confirmación, commit y push pendientes (los realiza el usuario).**

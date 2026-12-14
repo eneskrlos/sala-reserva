@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +42,9 @@ class ReservaIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    /** Fecha futura (franja 10:00–11:00 UTC, dentro del horario permitido y sin chocar con "pasado"). */
+    private final String fecha = LocalDate.now().plusDays(7).toString();
 
     /** Inicia sesión como admin (usuario semilla) y devuelve el header Authorization. */
     private String tokenAdmin() throws Exception {
@@ -81,7 +85,7 @@ class ReservaIntegrationTest {
                         .header("Authorization", auth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(reservaJson(salaId, "Ana",
-                                "2026-12-01T10:00:00Z", "2026-12-01T11:00:00Z")))
+                                fecha + "T10:00:00Z", fecha + "T11:00:00Z")))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.estado").value("ACTIVA"))
                 .andReturn();
@@ -93,7 +97,7 @@ class ReservaIntegrationTest {
                         .header("Authorization", auth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(reservaJson(salaId, "Beto",
-                                "2026-12-01T10:30:00Z", "2026-12-01T11:30:00Z")))
+                                fecha + "T10:30:00Z", fecha + "T11:30:00Z")))
                 .andExpect(status().isConflict());
 
         // Listar (público) filtrando por sala -> contiene al menos 1
@@ -112,8 +116,23 @@ class ReservaIntegrationTest {
                         .header("Authorization", auth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(reservaJson(salaId, "Caro",
-                                "2026-12-01T10:00:00Z", "2026-12-01T11:00:00Z")))
+                                fecha + "T10:00:00Z", fecha + "T11:00:00Z")))
                 .andExpect(status().isCreated());
+    }
+
+    @Test
+    @DisplayName("Crear una reserva en el pasado devuelve 400")
+    void crearReservaEnPasadoDevuelve400() throws Exception {
+        String auth = tokenAdmin();
+        long salaId = crearSala(auth, "Integración Pasado");
+        String ayer = LocalDate.now().minusDays(1).toString();
+
+        mockMvc.perform(post("/api/reservas")
+                        .header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(reservaJson(salaId, "Ana",
+                                ayer + "T10:00:00Z", ayer + "T11:00:00Z")))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

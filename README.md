@@ -15,6 +15,10 @@ PostgreSQL + Flyway, autenticación JWT y documentación OpenAPI/Swagger.
   **403**).
 - **Refresh tokens**: el login devuelve un *access token* corto y un *refresh token* largo;
   `POST /api/auth/refresh` emite un nuevo *access token* sin volver a introducir credenciales.
+- **Reglas de negocio** al crear una reserva (todas devuelven **400**): no se permite reservar en
+  el **pasado**, la **duración máxima** es de 4 h, la franja debe estar dentro del **horario
+  permitido** (09:00–18:00, sin cruzar la medianoche) y la **sala debe estar activa**. Los límites
+  son configurables (ver *Variables de entorno*).
 
 ---
 
@@ -92,6 +96,9 @@ La configuración tiene valores por defecto para desarrollo local; se pueden sob
 | `JWT_SECRET` | *(valor de desarrollo)* | Secreto HMAC (mín. 32 bytes). **Cambiar en producción** |
 | `JWT_EXPIRATION_MS` | `900000` | Validez del *access token* (15 min) |
 | `JWT_REFRESH_EXPIRATION_MS` | `604800000` | Validez del *refresh token* (7 días) |
+| `RESERVAS_HORA_APERTURA` | `09:00` | Hora mínima de inicio de una reserva |
+| `RESERVAS_HORA_CIERRE` | `18:00` | Hora máxima de fin de una reserva |
+| `RESERVAS_DURACION_MAXIMA` | `PT4H` | Duración máxima de una reserva (ISO-8601) |
 
 ---
 
@@ -199,6 +206,11 @@ mvn test
 - **Refresh tokens opacos y persistidos.** El *access token* es corto (15 min) y el *refresh
   token* es un valor opaco guardado en base de datos (no un JWT), lo que permite **revocarlo**.
   Así se acorta la ventana de un token robado sin obligar al usuario a re-autenticarse a menudo.
+- **Reglas de negocio de la reserva** validadas en el servicio y devueltas como **400**
+  (`ProblemDetail`): sala activa, no reservar en el pasado, duración máxima y horario permitido sin
+  cruzar la medianoche. Los límites se externalizan en configuración (`app.reservas`) en lugar de
+  codificarse, para ajustarlos por entorno. El horario se evalúa sobre la **hora local del offset
+  enviado** en la petición, de modo que no depende de la zona horaria del servidor.
 - **Esquema gobernado por Flyway** (`ddl-auto=validate`): la base de datos es la fuente de verdad
   del esquema y Hibernate solo valida el mapeo.
 - **Errores consistentes** con `ProblemDetail` (RFC-7807) y un manejador centralizado; los errores
@@ -214,7 +226,9 @@ mvn test
 - **Autorización por roles aún más fina** y *rotación de refresh tokens* con endpoint de *logout*
   (la base —roles `ADMIN`/`USER` y refresh tokens revocables— ya está implementada; ver
   *Funcionalidad* y *Decisiones tomadas*).
-- **Más reglas de negocio**: impedir reservas en el pasado, duración máxima, horarios permitidos y  validar que la sala esté activa.
+- **Más reglas de negocio**: sobre la base ya implementada (pasado, duración máxima, horario
+  permitido y sala activa — ver *Funcionalidad*), añadir días no laborables/festivos, antelación
+  mínima o máxima para reservar y una zona horaria explícita de negocio.
 - **Zona horaria explícita** en el filtro por fecha (hoy se interpreta en UTC).
 - **Mayor cobertura de pruebas**: tests de capa web aislada (`@WebMvcTest`), más casos borde y un escenario de concurrencia real contra la *exclusion constraint*.
 - **Filtros y orden adicionales** (por responsable, estado o rango de fechas).
