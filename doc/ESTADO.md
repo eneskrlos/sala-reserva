@@ -18,6 +18,7 @@ Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuar
 | 8 | Mejora: Autorización por roles (ADMIN) + Refresh tokens | `feature/task-8-roles-refresh-tokens` | ✅ Hecha | Pendiente (commit/push por el usuario) |
 | 9 | Mejora: Reglas de negocio de reservas (pasado, duración máx., horario, sala activa) | `task-9-reglas-negocio-reservas` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
 | 10 | Mejora: Zona horaria explícita en el filtro por fecha | `feature/task-10` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
+| 11 | Mejora: Mayor cobertura de pruebas (@WebMvcTest, casos borde, concurrencia) | `feature/task-11` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
 
 ## Bitácora
 - **2026-11-24** — Inicio del proyecto. Lectura de `promt_init.txt`, confirmación de decisiones
@@ -100,3 +101,13 @@ Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuar
   reserva a las 17:00Z cae en distinto día según `UTC` vs `Asia/Tokyo`; y zona inválida → 400).
   **Suite completa: 25 tests en verde.** Verificado con `mvn test` (Testcontainers Postgres).
   **Confirmación, commit y push pendientes (los realiza el usuario).**
+- **2026-12-14** — Task 11 (mejora: mayor cobertura de pruebas). Tres frentes: (1) **capa web
+  aislada** con `@WebMvcTest` + servicio `@MockBean` y `addFilters=false` — `ReservaControllerWebMvcTest`
+  (7: 201, 400 validación con `errores` por campo, 409 solape, 404 sala inexistente, 400 regla de
+  negocio, 200 estructura paginada, 400 zona inválida) y `SalaControllerWebMvcTest` (5: 201, 400
+  nombre en blanco, 400 capacidad no positiva, 409 duplicado, 200 lista); (2) **casos borde** en
+  `ReservaServiceTest` (+3: duración de exactamente 4 h válida, fin exactamente a la hora de cierre
+  válido, cruce de medianoche → 400); (3) **concurrencia real** `ReservaConcurrenciaIntegrationTest`
+  (8 hilos crean el mismo horario a la vez → exactamente 1 éxito y 7 solapes, garantizado por la
+  *exclusion constraint* de Postgres). **Suite completa: 41 tests en verde** (antes 25). Verificado
+  con `mvn test` (Testcontainers Postgres). **Confirmación, commit y push pendientes (los realiza el usuario).**

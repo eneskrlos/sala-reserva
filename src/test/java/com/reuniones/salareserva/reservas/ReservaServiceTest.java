@@ -167,6 +167,48 @@ class ReservaServiceTest {
     }
 
     @Test
+    @DisplayName("Borde: una duración de exactamente 4 h es válida")
+    void crearDuracionExactaEnElLimite() {
+        OffsetDateTime finCuatroHoras = inicio.plusHours(4); // 10:00–14:00
+        when(salaRepository.findById(1L)).thenReturn(Optional.of(salaExistente()));
+        when(reservaRepository.existeSolape(1L, inicio, finCuatroHoras)).thenReturn(false);
+        when(reservaRepository.saveAndFlush(any(Reserva.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        ReservaResponse res = reservaService.crear(request(inicio, finCuatroHoras));
+
+        assertThat(res.estado()).isEqualTo("ACTIVA");
+    }
+
+    @Test
+    @DisplayName("Borde: una reserva que termina exactamente a la hora de cierre es válida")
+    void crearFinEnLimiteDeHorario() {
+        OffsetDateTime ini = inicio.withHour(15); // 15:00
+        OffsetDateTime fin18 = inicio.withHour(18); // 18:00 exactas
+        when(salaRepository.findById(1L)).thenReturn(Optional.of(salaExistente()));
+        when(reservaRepository.existeSolape(1L, ini, fin18)).thenReturn(false);
+        when(reservaRepository.saveAndFlush(any(Reserva.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        ReservaResponse res = reservaService.crear(request(ini, fin18));
+
+        assertThat(res.estado()).isEqualTo("ACTIVA");
+    }
+
+    @Test
+    @DisplayName("Lanza 400 cuando la reserva cruza la medianoche (distinto día)")
+    void crearCruzaMedianoche() {
+        when(salaRepository.findById(1L)).thenReturn(Optional.of(salaExistente()));
+        OffsetDateTime ini = inicio.withHour(23);        // día D 23:00
+        OffsetDateTime finOtroDia = ini.plusHours(2);    // día D+1 01:00 (duración 2 h)
+
+        assertThatThrownBy(() -> reservaService.crear(request(ini, finOtroDia)))
+                .isInstanceOf(ReglaNegocioException.class);
+
+        verify(reservaRepository, never()).existeSolape(anyLong(), any(), any());
+    }
+
+    @Test
     @DisplayName("Listar con una zona horaria inválida lanza 400")
     void listarZonaInvalida() {
         assertThatThrownBy(() ->

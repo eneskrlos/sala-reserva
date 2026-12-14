@@ -181,10 +181,17 @@ intervalo es `[inicio, fin)`: una reserva que termina justo cuando otra empieza 
 mvn test
 ```
 
-- **Unitarios** (JUnit 5 + Mockito): lógica de reservas y del servicio JWT.
+- **Unitarios** (JUnit 5 + Mockito): lógica de reservas (reglas de negocio y casos borde) y del
+  servicio JWT.
+- **Capa web aislada** (`@WebMvcTest`): controllers de reservas y salas con el servicio mockeado;
+  verifican validación de entrada, serialización y el mapeo de excepciones a códigos HTTP
+  (400/404/409) vía `ProblemDetail`.
 - **Integración** (`@SpringBootTest` + MockMvc): flujo completo de reservas sobre un **PostgreSQL
   real** levantado con **Testcontainers**, con las migraciones Flyway aplicadas; más autorización
-  por roles (un `USER` no puede crear salas → 403) y el flujo de *refresh token*.
+  por roles (un `USER` no puede crear salas → 403), el flujo de *refresh token* y el filtro por
+  fecha con zona horaria.
+- **Concurrencia**: varios hilos crean a la vez una reserva del mismo horario y solo una triunfa;
+  el resto recibe 409, garantizado por la *exclusion constraint* de PostgreSQL.
 
 > Los tests de integración requieren **Docker en ejecución**. El proyecto fija la versión de la
 > API de Docker (`api.version=1.44` vía Surefire) para ser compatible con Docker Engine 29+.
@@ -239,7 +246,8 @@ mvn test
 - **Más reglas de negocio**: sobre la base ya implementada (pasado, duración máxima, horario
   permitido y sala activa — ver *Funcionalidad*), añadir días no laborables/festivos, antelación
   mínima o máxima para reservar.
-- **Mayor cobertura de pruebas**: tests de capa web aislada (`@WebMvcTest`), más casos borde y un escenario de concurrencia real contra la *exclusion constraint*.
+- **Aún más cobertura de pruebas**: sobre la base ya añadida (`@WebMvcTest`, casos borde y
+  concurrencia — ver *Tests*), tests de contrato de la API y pruebas de carga/rendimiento.
 - **Filtros y orden adicionales** (por responsable, estado o rango de fechas).
 - **Observabilidad y operación**: Spring Boot Actuator, métricas y logs estructurados, un `Dockerfile` para la aplicación y un pipeline de CI (GitHub Actions).
 - **Gestión de usuarios** (cambio de contraseña, bloqueo) y *rate limiting* en el login.

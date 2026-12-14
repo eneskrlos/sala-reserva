@@ -189,7 +189,18 @@ Handler (ProblemDetail RFC-7807), Builder, Dependency Injection, Filter Chain (J
   integración observable: una reserva 17:00–18:00 **Z** (válida en horario del offset enviado) cae
   en el día siguiente en `Asia/Tokyo` (+9) → se usa esa diferencia de día para verificar el filtro
   sin chocar con la regla de horario (09:00–18:00) que impide reservas cerca de medianoche.
+- **Cobertura de pruebas** (Task 11): tres tipos de test. **`@WebMvcTest`** (capa web aislada):
+  `@WebMvcTest(XController.class)` + `@AutoConfigureMockMvc(addFilters=false)` + servicio `@MockBean`;
+  **gotcha**: el slice web también instancia `JwtAuthenticationFilter` (es un bean de tipo `Filter`),
+  así que hay que declarar `@MockBean JwtService` y `@MockBean UsuarioDetailsService` para que el
+  contexto cargue (los filtros no corren por `addFilters=false`). `GlobalExceptionHandler`
+  (`@RestControllerAdvice`) sí lo carga el slice, por eso se puede probar el mapeo de excepciones a
+  HTTP con el servicio lanzando la excepción. **Concurrencia**: `@SpringBootTest` + Testcontainers;
+  N hilos con `CountDownLatch` (arranque simultáneo) llaman a `reservaService.crear(...)` con el
+  mismo horario; la *exclusion constraint* garantiza 1 éxito y N-1 `SolapeReservaException` (el
+  servicio traduce la `DataIntegrityViolationException` del flush). **Casos borde** útiles: duración
+  == máximo (válida), fin == hora de cierre (válido), cruce de medianoche (→400).
 - **Estado del proyecto**: completadas las 7 tareas base + Task 8 (roles + refresh tokens) + Task 9
-  (reglas de negocio de reservas) + Task 10 (zona horaria del filtro). **25 tests en verde.** Flujo
-  de trabajo: rama por tarea (`feature/task-<n>`), reporte + confirmación por tarea, **commit y push
-  por el usuario**.
+  (reglas de negocio) + Task 10 (zona horaria del filtro) + Task 11 (cobertura de pruebas).
+  **41 tests en verde.** Flujo de trabajo: rama por tarea (`feature/task-<n>`), reporte +
+  confirmación por tarea, **commit y push por el usuario**.

@@ -66,6 +66,9 @@ Cada tarea se desarrolla en su rama `task-<n>-<nombre>` (desde `develop`), termi
 - **Task 10 — `feature/task-10`**: zona horaria explícita en el filtro por fecha. `GET /api/reservas`
   acepta `zona` (IANA zone id); sin `zona` usa la zona por defecto configurable
   (`app.reservas.zona-horaria`, default `America/Sao_Paulo`). Zona inválida → 400.
+- **Task 11 — `feature/task-11`**: mayor cobertura de pruebas. `@WebMvcTest` de la capa web aislada
+  (controllers de reservas y salas), casos borde adicionales y un escenario de concurrencia real
+  contra la *exclusion constraint* (solo una reserva simultánea triunfa). 41 tests en total.
 
 ## Verificación end-to-end
 ```bash
