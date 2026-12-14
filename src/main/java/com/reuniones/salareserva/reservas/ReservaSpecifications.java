@@ -3,7 +3,8 @@ package com.reuniones.salareserva.reservas;
 import com.reuniones.salareserva.reservas.domain.Reserva;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import org.springframework.data.jpa.domain.Specification;
 
 /**
@@ -25,15 +26,18 @@ public final class ReservaSpecifications {
     }
 
     /**
-     * Filtra las reservas que intersectan el día indicado (interpretado en UTC):
-     * {@code inicio < finDelDia AND fin > inicioDelDia}.
+     * Filtra las reservas que intersectan el día indicado, interpretado en la zona horaria
+     * {@code zona}: {@code inicio < finDelDia AND fin > inicioDelDia}. El fin del día se obtiene
+     * sumando un día sobre el {@link ZonedDateTime} inicial, de modo que se respeta un eventual
+     * cambio de horario de verano (días de 23 o 25 h).
      */
-    public static Specification<Reserva> enFecha(LocalDate fecha) {
+    public static Specification<Reserva> enFecha(LocalDate fecha, ZoneId zona) {
         if (fecha == null) {
             return null;
         }
-        OffsetDateTime inicioDia = fecha.atStartOfDay().atOffset(ZoneOffset.UTC);
-        OffsetDateTime finDia = inicioDia.plusDays(1);
+        ZonedDateTime inicioZdt = fecha.atStartOfDay(zona);
+        OffsetDateTime inicioDia = inicioZdt.toOffsetDateTime();
+        OffsetDateTime finDia = inicioZdt.plusDays(1).toOffsetDateTime();
         return (root, query, cb) -> cb.and(
                 cb.lessThan(root.get("inicio"), finDia),
                 cb.greaterThan(root.get("fin"), inicioDia));

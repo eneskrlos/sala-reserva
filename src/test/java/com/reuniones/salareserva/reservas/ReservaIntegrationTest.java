@@ -136,6 +136,57 @@ class ReservaIntegrationTest {
     }
 
     @Test
+    @DisplayName("El filtro por fecha respeta la zona horaria: 17:00Z cae en distinto día según la zona")
+    void filtroPorFechaUsaLaZonaHoraria() throws Exception {
+        String auth = tokenAdmin();
+        long salaId = crearSala(auth, "Integración Zona");
+        String dia = LocalDate.now().plusDays(10).toString();
+        String diaSiguiente = LocalDate.now().plusDays(11).toString();
+
+        // Reserva 17:00–18:00 UTC (dentro del horario permitido en el offset enviado).
+        // En Asia/Tokyo (UTC+9) ese instante cae en la madrugada del DÍA SIGUIENTE.
+        mockMvc.perform(post("/api/reservas")
+                        .header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(reservaJson(salaId, "Zoe",
+                                dia + "T17:00:00Z", dia + "T18:00:00Z")))
+                .andExpect(status().isCreated());
+
+        // Mismo día, zona UTC -> la reserva aparece.
+        mockMvc.perform(get("/api/reservas")
+                        .param("salaId", String.valueOf(salaId))
+                        .param("fecha", dia)
+                        .param("zona", "UTC"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElementos").value(1));
+
+        // Mismo día, zona Asia/Tokyo -> no aparece (allí ya es el día siguiente).
+        mockMvc.perform(get("/api/reservas")
+                        .param("salaId", String.valueOf(salaId))
+                        .param("fecha", dia)
+                        .param("zona", "Asia/Tokyo"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElementos").value(0));
+
+        // Día siguiente en Asia/Tokyo -> sí aparece.
+        mockMvc.perform(get("/api/reservas")
+                        .param("salaId", String.valueOf(salaId))
+                        .param("fecha", diaSiguiente)
+                        .param("zona", "Asia/Tokyo"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElementos").value(1));
+    }
+
+    @Test
+    @DisplayName("Una zona horaria inválida en el filtro devuelve 400")
+    void filtroConZonaInvalidaDevuelve400() throws Exception {
+        mockMvc.perform(get("/api/reservas")
+                        .param("fecha", LocalDate.now().toString())
+                        .param("zona", "Zona/Inexistente"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     @DisplayName("Crear sala sin token devuelve 401")
     void crearSalaSinTokenDevuelve401() throws Exception {
         mockMvc.perform(post("/api/salas")

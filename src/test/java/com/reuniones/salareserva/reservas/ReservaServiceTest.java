@@ -19,6 +19,7 @@ import com.reuniones.salareserva.shared.exception.RecursoNoEncontradoException;
 import com.reuniones.salareserva.shared.exception.ReglaNegocioException;
 import com.reuniones.salareserva.shared.exception.SolapeReservaException;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -29,6 +30,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 
 /** Pruebas unitarias de la lógica de {@link ReservaService} (con Mockito). */
 @ExtendWith(MockitoExtension.class)
@@ -42,9 +45,9 @@ class ReservaServiceTest {
 
     private ReservaService reservaService;
 
-    // Mismos límites que application.yml: 09:00–18:00 y 4 h máx.
-    private final ReglasReservaProperties reglas =
-            new ReglasReservaProperties(LocalTime.of(9, 0), LocalTime.of(18, 0), Duration.ofHours(4));
+    // Mismos límites que application.yml: 09:00–18:00, 4 h máx. y zona por defecto.
+    private final ReglasReservaProperties reglas = new ReglasReservaProperties(
+            LocalTime.of(9, 0), LocalTime.of(18, 0), Duration.ofHours(4), "America/Sao_Paulo");
 
     // Fecha futura (evita chocar con la regla de "no en el pasado"); franja 10:00–11:00 UTC válida.
     private final OffsetDateTime inicio =
@@ -161,6 +164,16 @@ class ReservaServiceTest {
                 .isInstanceOf(ReglaNegocioException.class);
 
         verify(reservaRepository, never()).existeSolape(anyLong(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Listar con una zona horaria inválida lanza 400")
+    void listarZonaInvalida() {
+        assertThatThrownBy(() ->
+                reservaService.listar(null, LocalDate.now().plusDays(1), "Zona/Inexistente", Pageable.unpaged()))
+                .isInstanceOf(ReglaNegocioException.class);
+
+        verify(reservaRepository, never()).findAll(any(Specification.class), any(Pageable.class));
     }
 
     @Test

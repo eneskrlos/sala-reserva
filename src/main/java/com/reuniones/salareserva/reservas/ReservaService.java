@@ -10,9 +10,11 @@ import com.reuniones.salareserva.salas.domain.SalaRepository;
 import com.reuniones.salareserva.shared.exception.RecursoNoEncontradoException;
 import com.reuniones.salareserva.shared.exception.ReglaNegocioException;
 import com.reuniones.salareserva.shared.exception.SolapeReservaException;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -109,13 +111,30 @@ public class ReservaService {
         }
     }
 
-    /** Lista reservas con filtros opcionales por sala y por fecha, paginadas. */
+    /**
+     * Lista reservas con filtros opcionales por sala y por fecha, paginadas. El día del filtro
+     * {@code fecha} se interpreta en la zona horaria {@code zona} (IANA zone id); si es {@code null}
+     * o en blanco se usa la zona por defecto configurada. Una zona inválida produce un 400.
+     */
     @Transactional(readOnly = true)
-    public Page<ReservaResponse> listar(Long salaId, LocalDate fecha, Pageable pageable) {
+    public Page<ReservaResponse> listar(Long salaId, LocalDate fecha, String zona, Pageable pageable) {
+        ZoneId zonaId = resolverZona(zona);
         Specification<Reserva> spec = Specification
                 .where(ReservaSpecifications.deSala(salaId))
-                .and(ReservaSpecifications.enFecha(fecha));
+                .and(ReservaSpecifications.enFecha(fecha, zonaId));
         return reservaRepository.findAll(spec, pageable).map(ReservaResponse::from);
+    }
+
+    /** Resuelve la zona de la petición (o la de por defecto); una zona inválida produce 400. */
+    private ZoneId resolverZona(String zona) {
+        if (zona == null || zona.isBlank()) {
+            return reglas.zona();
+        }
+        try {
+            return ZoneId.of(zona.trim());
+        } catch (DateTimeException ex) {
+            throw new ReglaNegocioException("Zona horaria inválida: " + zona);
+        }
     }
 
     /** Cancela una reserva (borrado lógico). Idempotente; 404 si no existe. */

@@ -4,6 +4,7 @@ import com.reuniones.salareserva.reservas.dto.CrearReservaRequest;
 import com.reuniones.salareserva.reservas.dto.ReservaResponse;
 import com.reuniones.salareserva.shared.dto.PaginaResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
@@ -47,10 +48,13 @@ public class ReservaController {
             @RequestParam(required = false) Long salaId,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
+            @Parameter(description = "Zona horaria (IANA zone id, p. ej. America/Sao_Paulo) para "
+                    + "interpretar el día de 'fecha'. Si se omite, se usa la zona por defecto.")
+            @RequestParam(required = false) String zona,
             @ParameterObject @PageableDefault(size = 20, sort = "inicio", direction = Sort.Direction.ASC)
             Pageable pageable) {
         return ResponseEntity.ok(
-                PaginaResponse.from(reservaService.listar(salaId, fecha, pageable)));
+                PaginaResponse.from(reservaService.listar(salaId, fecha, zona, pageable)));
     }
 
     @DeleteMapping("/{id}")

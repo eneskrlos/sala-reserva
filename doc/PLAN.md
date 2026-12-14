@@ -63,6 +63,9 @@ Cada tarea se desarrolla en su rama `task-<n>-<nombre>` (desde `develop`), termi
 - **Task 9 — `task-9-reglas-negocio-reservas`**: reglas de negocio al crear reserva (sala activa,
   no reservar en el pasado, duración máxima 4 h, horario permitido 09:00–18:00 sin cruzar medianoche);
   todas devuelven 400. Límites configurables en `app.reservas`.
+- **Task 10 — `feature/task-10`**: zona horaria explícita en el filtro por fecha. `GET /api/reservas`
+  acepta `zona` (IANA zone id); sin `zona` usa la zona por defecto configurable
+  (`app.reservas.zona-horaria`, default `America/Sao_Paulo`). Zona inválida → 400.
 
 ## Verificación end-to-end
 ```bash

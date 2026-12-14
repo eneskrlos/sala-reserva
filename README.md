@@ -19,6 +19,9 @@ PostgreSQL + Flyway, autenticación JWT y documentación OpenAPI/Swagger.
   el **pasado**, la **duración máxima** es de 4 h, la franja debe estar dentro del **horario
   permitido** (09:00–18:00, sin cruzar la medianoche) y la **sala debe estar activa**. Los límites
   son configurables (ver *Variables de entorno*).
+- **Filtro por fecha con zona horaria explícita**: el día del filtro `fecha` se interpreta en la
+  zona indicada en el parámetro `zona` (IANA zone id); si se omite, se usa una zona por defecto
+  configurable (no UTC codificado).
 
 ---
 
@@ -99,6 +102,7 @@ La configuración tiene valores por defecto para desarrollo local; se pueden sob
 | `RESERVAS_HORA_APERTURA` | `09:00` | Hora mínima de inicio de una reserva |
 | `RESERVAS_HORA_CIERRE` | `18:00` | Hora máxima de fin de una reserva |
 | `RESERVAS_DURACION_MAXIMA` | `PT4H` | Duración máxima de una reserva (ISO-8601) |
+| `RESERVAS_ZONA_HORARIA` | `America/Sao_Paulo` | Zona por defecto del filtro por fecha (IANA zone id) |
 
 ---
 
@@ -115,7 +119,9 @@ La configuración tiene valores por defecto para desarrollo local; se pueden sob
 | GET | `/api/reservas` | Público | Lista reservas con filtros y paginación |
 | DELETE | `/api/reservas/{id}` | **JWT** | Cancela una reserva (borrado lógico) |
 
-**Filtros de `GET /api/reservas`:** `salaId`, `fecha` (`YYYY-MM-DD`), `page`, `size`, `sort`.
+**Filtros de `GET /api/reservas`:** `salaId`, `fecha` (`YYYY-MM-DD`), `zona` (IANA zone id para
+interpretar el día de `fecha`; p. ej. `America/Sao_Paulo`; por defecto la zona configurada),
+`page`, `size`, `sort`.
 
 ### Ejemplos con `curl`
 
@@ -211,6 +217,10 @@ mvn test
   cruzar la medianoche. Los límites se externalizan en configuración (`app.reservas`) en lugar de
   codificarse, para ajustarlos por entorno. El horario se evalúa sobre la **hora local del offset
   enviado** en la petición, de modo que no depende de la zona horaria del servidor.
+- **Zona horaria explícita en el filtro por fecha.** En lugar de interpretar el día en UTC
+  codificado, `GET /api/reservas` acepta `zona` (IANA zone id) y, si falta, usa una zona por
+  defecto configurable. El cálculo del rango del día usa `ZonedDateTime` (sumando un día sobre el
+  inicio), de modo que respeta cambios de horario de verano; una zona inválida devuelve **400**.
 - **Esquema gobernado por Flyway** (`ddl-auto=validate`): la base de datos es la fuente de verdad
   del esquema y Hibernate solo valida el mapeo.
 - **Errores consistentes** con `ProblemDetail` (RFC-7807) y un manejador centralizado; los errores
@@ -228,8 +238,7 @@ mvn test
   *Funcionalidad* y *Decisiones tomadas*).
 - **Más reglas de negocio**: sobre la base ya implementada (pasado, duración máxima, horario
   permitido y sala activa — ver *Funcionalidad*), añadir días no laborables/festivos, antelación
-  mínima o máxima para reservar y una zona horaria explícita de negocio.
-- **Zona horaria explícita** en el filtro por fecha (hoy se interpreta en UTC).
+  mínima o máxima para reservar.
 - **Mayor cobertura de pruebas**: tests de capa web aislada (`@WebMvcTest`), más casos borde y un escenario de concurrencia real contra la *exclusion constraint*.
 - **Filtros y orden adicionales** (por responsable, estado o rango de fechas).
 - **Observabilidad y operación**: Spring Boot Actuator, métricas y logs estructurados, un `Dockerfile` para la aplicación y un pipeline de CI (GitHub Actions).

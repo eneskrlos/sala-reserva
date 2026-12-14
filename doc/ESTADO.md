@@ -1,7 +1,7 @@
 # ESTADO.md — Tablero de progreso
 
 > Estado de cada tarea del proyecto. Se actualiza al cerrar cada tarea.
-> Última actualización: 2026-12-13.
+> Última actualización: 2026-12-14.
 
 Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuario)
 
@@ -17,6 +17,7 @@ Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuar
 | 7 | README + documentación | `task-7-readme` | ✅ Hecha | Sí (mergeado a develop) |
 | 8 | Mejora: Autorización por roles (ADMIN) + Refresh tokens | `feature/task-8-roles-refresh-tokens` | ✅ Hecha | Pendiente (commit/push por el usuario) |
 | 9 | Mejora: Reglas de negocio de reservas (pasado, duración máx., horario, sala activa) | `task-9-reglas-negocio-reservas` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
+| 10 | Mejora: Zona horaria explícita en el filtro por fecha | `feature/task-10` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
 
 ## Bitácora
 - **2026-11-24** — Inicio del proyecto. Lectura de `promt_init.txt`, confirmación de decisiones
@@ -88,3 +89,14 @@ Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuar
   fijas de los tests (`2026-12-01`, ya pasadas) a **fechas dinámicas a futuro** para no chocar con
   la nueva regla. **Suite completa: 22 tests en verde.** Verificado con `mvn test` (Testcontainers
   Postgres). **Confirmación, commit y push pendientes (los realiza el usuario).**
+- **2026-12-14** — Task 10 (mejora: zona horaria explícita en el filtro por fecha). `GET
+  /api/reservas` acepta un parámetro opcional **`zona`** (IANA zone id, p. ej. `America/Sao_Paulo`,
+  `Asia/Tokyo`, o un offset como `-03:00`/`UTC`) que determina en qué zona se interpreta el día de
+  `fecha`. Si no se envía, se usa una **zona por defecto configurable** (`app.reservas.zona-horaria`,
+  env `RESERVAS_ZONA_HORARIA`, default **`America/Sao_Paulo`** — Brasil/Brasília). Una zona inválida
+  → **400** (`ReglaNegocioException`). `ReservaSpecifications.enFecha(fecha, zona)` calcula el día
+  con `ZonedDateTime` (`atStartOfDay(zona)` y `+1 día`), lo que respeta cambios de horario de verano.
+  Tests: +1 unitario (zona inválida → 400) y +2 de integración (el filtro respeta la zona: una
+  reserva a las 17:00Z cae en distinto día según `UTC` vs `Asia/Tokyo`; y zona inválida → 400).
+  **Suite completa: 25 tests en verde.** Verificado con `mvn test` (Testcontainers Postgres).
+  **Confirmación, commit y push pendientes (los realiza el usuario).**

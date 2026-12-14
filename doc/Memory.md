@@ -1,7 +1,7 @@
 # Memory.md — Memoria del proyecto
 
 > Decisiones, modelo de datos y aprendizajes que deben persistir entre sesiones.
-> Última actualización: 2026-12-13.
+> Última actualización: 2026-12-14.
 
 ## Contexto
 - Proyecto greenfield. Repo en GitHub: `git@github.com:eneskrlos/sala-reserva.git`.
@@ -35,6 +35,11 @@
   fin el mismo día). El horario se evalúa sobre la **hora local del offset enviado** (no hay zona
   horaria de servidor). Límites configurables en `app.reservas` (`hora-apertura`, `hora-cierre`,
   `duracion-maxima`).
+- **Zona horaria del filtro por fecha** (Task 10): `GET /api/reservas` acepta `zona` (IANA zone id)
+  que define en qué zona se interpreta el día de `fecha`. Sin `zona`, se usa la **zona por defecto
+  configurable** `app.reservas.zona-horaria` (default **`America/Sao_Paulo`**, Brasil). Zona
+  inválida → **400**. Decisión: por defecto en zona de negocio (Brasil), no UTC; el cliente puede
+  sobrescribir por petición.
 
 ## Modelo de datos (detalle)
 ### usuarios
@@ -175,7 +180,16 @@ Handler (ProblemDetail RFC-7807), Builder, Dependency Injection, Filter Chain (J
   en el de integración). `ReservaServiceTest` ya **no** usa `@InjectMocks`: construye el servicio en
   `@BeforeEach` con un `ReglasReservaProperties` real (09:00/18:00/PT4H) porque un record no se
   autoinyecta bien como mock.
+- **Zona horaria del filtro** (Task 10): `ReservaSpecifications.enFecha(LocalDate, ZoneId)` calcula
+  el día con `fecha.atStartOfDay(zona)` y el fin con `+1 día` sobre el `ZonedDateTime` (DST-correcto,
+  días de 23/25 h). `ReservaService.listar(..., String zona, ...)` resuelve la zona (`ZoneId.of`,
+  `DateTimeException` → `ReglaNegocioException`/400) o cae a `reglas.zona()`. **Gotcha**:
+  `@ConfigurationProperties` **no** convierte `ZoneId` desde String automáticamente → el record
+  guarda `String zonaHoraria` y expone `ZoneId zona()` que hace `ZoneId.of(...)`. Test de
+  integración observable: una reserva 17:00–18:00 **Z** (válida en horario del offset enviado) cae
+  en el día siguiente en `Asia/Tokyo` (+9) → se usa esa diferencia de día para verificar el filtro
+  sin chocar con la regla de horario (09:00–18:00) que impide reservas cerca de medianoche.
 - **Estado del proyecto**: completadas las 7 tareas base + Task 8 (roles + refresh tokens) + Task 9
-  (reglas de negocio de reservas). **22 tests en verde.** Flujo de trabajo: rama
-  `task-<n>-<nombre>` desde `develop`, reporte + confirmación por tarea, merge a `develop` por
-  Claude, **push siempre por el usuario**.
+  (reglas de negocio de reservas) + Task 10 (zona horaria del filtro). **25 tests en verde.** Flujo
+  de trabajo: rama por tarea (`feature/task-<n>`), reporte + confirmación por tarea, **commit y push
+  por el usuario**.
