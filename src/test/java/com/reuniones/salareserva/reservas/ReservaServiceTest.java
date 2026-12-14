@@ -86,24 +86,24 @@ class ReservaServiceTest {
     @Test
     @DisplayName("Lanza 409 (SolapeReservaException) cuando la sala está ocupada")
     void crearSolape() {
-        when(salaRepository.findById(1L)).thenReturn(Optional.of(salaExistente()));
-        when(reservaRepository.existeSolape(1L, inicio, fin)).thenReturn(true);
+        when(salaRepository.findById(1L)).thenReturn(Optional.of(salaExistente())); // esto se lee como "la sala existe y está activa"
+        when(reservaRepository.existeSolape(1L, inicio, fin)).thenReturn(true); // esto se lee como "la sala está ocupada en la franja solicitada"
 
         assertThatThrownBy(() -> reservaService.crear(request(inicio, fin)))
-                .isInstanceOf(SolapeReservaException.class);
+                .isInstanceOf(SolapeReservaException.class); // Esto se lee como "lanza SolapeReservaException"
 
-        verify(reservaRepository, never()).saveAndFlush(any());
+        verify(reservaRepository, never()).saveAndFlush(any()); // esto se lee como "nunca se llama a saveAndFlush" 
     }
 
     @Test
     @DisplayName("Lanza 400 (ReglaNegocioException) cuando fin no es posterior al inicio")
     void crearFinAntesDeInicio() {
-        when(salaRepository.findById(1L)).thenReturn(Optional.of(salaExistente()));
+        when(salaRepository.findById(1L)).thenReturn(Optional.of(salaExistente())); // esto se lee como "la sala existe y está activa"
 
         assertThatThrownBy(() -> reservaService.crear(request(fin, inicio)))
-                .isInstanceOf(ReglaNegocioException.class);
+                .isInstanceOf(ReglaNegocioException.class); // Esto se lee como "lanza ReglaNegocioException"
 
-        verify(reservaRepository, never()).existeSolape(anyLong(), any(), any());
+        verify(reservaRepository, never()).existeSolape(anyLong(), any(), any()); // esto se lee como "nunca se llama a existeSolape"
     }
 
     @Test
