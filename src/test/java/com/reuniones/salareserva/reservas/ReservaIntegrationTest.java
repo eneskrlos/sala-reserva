@@ -186,6 +186,69 @@ class ReservaIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    private long crearReserva(String auth, long salaId, String responsable, String dia) throws Exception {
+        MvcResult r = mockMvc.perform(post("/api/reservas")
+                        .header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(reservaJson(salaId, responsable, dia + "T10:00:00Z", dia + "T11:00:00Z")))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return objectMapper.readTree(r.getResponse().getContentAsString()).get("id").asLong();
+    }
+
+    @Test
+    @DisplayName("Filtros adicionales: responsable (contiene), estado, rango de fechas y orden")
+    void filtrosAdicionales() throws Exception {
+        String auth = tokenAdmin();
+        long salaId = crearSala(auth, "Integración Filtros");
+        String d1 = LocalDate.now().plusDays(20).toString();
+        String d2 = LocalDate.now().plusDays(21).toString();
+        String d3 = LocalDate.now().plusDays(22).toString();
+
+        crearReserva(auth, salaId, "Ana", d1);
+        crearReserva(auth, salaId, "Beto", d2);
+        long idCancelada = crearReserva(auth, salaId, "Ana María", d3);
+        mockMvc.perform(delete("/api/reservas/{id}", idCancelada).header("Authorization", auth))
+                .andExpect(status().isNoContent());
+
+        // responsable "ana" (contiene, case-insensitive) -> Ana y Ana María
+        mockMvc.perform(get("/api/reservas").param("salaId", String.valueOf(salaId)).param("responsable", "ana"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElementos").value(2));
+
+        // estado CANCELADA -> solo la cancelada
+        mockMvc.perform(get("/api/reservas").param("salaId", String.valueOf(salaId)).param("estado", "CANCELADA"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElementos").value(1))
+                .andExpect(jsonPath("$.contenido[0].responsable").value("Ana María"));
+
+        // rango [d1, d2] -> Ana y Beto (la de d3 queda fuera)
+        mockMvc.perform(get("/api/reservas")
+                        .param("salaId", String.valueOf(salaId)).param("desde", d1).param("hasta", d2))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElementos").value(2));
+
+        // orden por responsable asc -> "Ana" primero
+        mockMvc.perform(get("/api/reservas")
+                        .param("salaId", String.valueOf(salaId)).param("sort", "responsable,asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.contenido[0].responsable").value("Ana"));
+    }
+
+    @Test
+    @DisplayName("Filtrar por un estado inválido devuelve 400")
+    void filtroEstadoInvalidoDevuelve400() throws Exception {
+        mockMvc.perform(get("/api/reservas").param("estado", "PENDIENTE"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("Ordenar por un campo no permitido devuelve 400")
+    void ordenNoPermitidoDevuelve400() throws Exception {
+        mockMvc.perform(get("/api/reservas").param("sort", "password,asc"))
+                .andExpect(status().isBadRequest());
+    }
+
     @Test
     @DisplayName("Crear sala sin token devuelve 401")
     void crearSalaSinTokenDevuelve401() throws Exception {

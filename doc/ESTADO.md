@@ -19,6 +19,7 @@ Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuar
 | 9 | Mejora: Reglas de negocio de reservas (pasado, duración máx., horario, sala activa) | `task-9-reglas-negocio-reservas` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
 | 10 | Mejora: Zona horaria explícita en el filtro por fecha | `feature/task-10` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
 | 11 | Mejora: Mayor cobertura de pruebas (@WebMvcTest, casos borde, concurrencia) | `feature/task-11` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
+| 12 | Mejora: Filtros y orden adicionales (responsable, estado, rango de fechas) | `feature/task-12` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
 
 ## Bitácora
 - **2026-11-24** — Inicio del proyecto. Lectura de `promt_init.txt`, confirmación de decisiones
@@ -111,3 +112,13 @@ Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuar
   (8 hilos crean el mismo horario a la vez → exactamente 1 éxito y 7 solapes, garantizado por la
   *exclusion constraint* de Postgres). **Suite completa: 41 tests en verde** (antes 25). Verificado
   con `mvn test` (Testcontainers Postgres). **Confirmación, commit y push pendientes (los realiza el usuario).**
+- **2026-12-14** — Task 12 (mejora: filtros y orden adicionales). `GET /api/reservas` suma los
+  filtros `responsable` (contiene, case-insensitive, `ILIKE %texto%`), `estado` (`ACTIVA`/`CANCELADA`,
+  valor inválido → 400) y rango `desde`/`hasta` (fechas `YYYY-MM-DD` interpretadas en la `zona`,
+  ambos extremos inclusive, semántica de intersección como `fecha`). El **orden** (`sort`) acepta
+  `id`, `inicio`, `fin`, `responsable`, `estado` con **lista blanca** (campo no permitido → 400).
+  Nuevas Specifications (`enRango`, `deResponsable`, `conEstado`) y un record `ReservaFiltro` para
+  agrupar los criterios; `ReservaService.listar(ReservaFiltro, Pageable)`. Tests: +2 unitarios
+  (estado inválido, orden no permitido) y +3 de integración (filtros combinados responsable/estado/
+  rango/orden, estado inválido → 400, orden inválido → 400). **Suite completa: 46 tests en verde.**
+  Verificado con `mvn test` (Testcontainers Postgres). **Confirmación, commit y push pendientes (los realiza el usuario).**

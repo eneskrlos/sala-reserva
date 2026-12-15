@@ -200,7 +200,18 @@ Handler (ProblemDetail RFC-7807), Builder, Dependency Injection, Filter Chain (J
   mismo horario; la *exclusion constraint* garantiza 1 éxito y N-1 `SolapeReservaException` (el
   servicio traduce la `DataIntegrityViolationException` del flush). **Casos borde** útiles: duración
   == máximo (válida), fin == hora de cierre (válido), cruce de medianoche (→400).
+- **Filtros y orden del listado** (Task 12): `GET /api/reservas` filtra además por `responsable`
+  (contiene, case-insensitive), `estado` (`ACTIVA`/`CANCELADA`) y rango `desde`/`hasta` (fechas en
+  la `zona`, inclusive, intersección). Specifications añadidas: `deResponsable` (ILIKE con
+  `cb.lower` + `%..%`), `conEstado` (equal), `enRango` (cada extremo opcional; `hasta` + 1 día
+  DST-correcto). Criterios agrupados en el record `ReservaFiltro`; firma
+  `ReservaService.listar(ReservaFiltro, Pageable)`. `estado` se recibe como `String` y se convierte
+  (`EstadoReserva.valueOf`, inválido → `ReglaNegocioException`/400). **Orden con lista blanca**:
+  `validarOrden(Pageable)` recorre `pageable.getSort()` y exige que cada propiedad esté en
+  `{id, inicio, fin, responsable, estado}` (si no, 400; evita 500 por `PropertyReferenceException`
+  y no expone campos internos como el hash). **Gotcha de tests**: al cambiar la firma de `listar`
+  hubo que actualizar los stubs de `@WebMvcTest` (`listar(any(), any())`) y del unitario.
 - **Estado del proyecto**: completadas las 7 tareas base + Task 8 (roles + refresh tokens) + Task 9
-  (reglas de negocio) + Task 10 (zona horaria del filtro) + Task 11 (cobertura de pruebas).
-  **41 tests en verde.** Flujo de trabajo: rama por tarea (`feature/task-<n>`), reporte +
-  confirmación por tarea, **commit y push por el usuario**.
+  (reglas de negocio) + Task 10 (zona del filtro) + Task 11 (cobertura de pruebas) + Task 12
+  (filtros y orden). **46 tests en verde.** Flujo de trabajo: rama por tarea (`feature/task-<n>`),
+  reporte + confirmación por tarea, **commit y push por el usuario**.

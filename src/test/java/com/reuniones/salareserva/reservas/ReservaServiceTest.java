@@ -12,6 +12,7 @@ import com.reuniones.salareserva.reservas.domain.EstadoReserva;
 import com.reuniones.salareserva.reservas.domain.Reserva;
 import com.reuniones.salareserva.reservas.domain.ReservaRepository;
 import com.reuniones.salareserva.reservas.dto.CrearReservaRequest;
+import com.reuniones.salareserva.reservas.dto.ReservaFiltro;
 import com.reuniones.salareserva.reservas.dto.ReservaResponse;
 import com.reuniones.salareserva.salas.domain.Sala;
 import com.reuniones.salareserva.salas.domain.SalaRepository;
@@ -19,7 +20,6 @@ import com.reuniones.salareserva.shared.exception.RecursoNoEncontradoException;
 import com.reuniones.salareserva.shared.exception.ReglaNegocioException;
 import com.reuniones.salareserva.shared.exception.SolapeReservaException;
 import java.time.Duration;
-import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -30,7 +30,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
 /** Pruebas unitarias de la lógica de {@link ReservaService} (con Mockito). */
@@ -211,8 +213,29 @@ class ReservaServiceTest {
     @Test
     @DisplayName("Listar con una zona horaria inválida lanza 400")
     void listarZonaInvalida() {
-        assertThatThrownBy(() ->
-                reservaService.listar(null, LocalDate.now().plusDays(1), "Zona/Inexistente", Pageable.unpaged()))
+        ReservaFiltro filtro = new ReservaFiltro(null, null, null, null, null, null, "Zona/Inexistente");
+        assertThatThrownBy(() -> reservaService.listar(filtro, Pageable.unpaged()))
+                .isInstanceOf(ReglaNegocioException.class);
+
+        verify(reservaRepository, never()).findAll(any(Specification.class), any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("Listar con un estado inválido lanza 400")
+    void listarEstadoInvalido() {
+        ReservaFiltro filtro = new ReservaFiltro(null, null, null, null, null, "PENDIENTE", null);
+        assertThatThrownBy(() -> reservaService.listar(filtro, Pageable.unpaged()))
+                .isInstanceOf(ReglaNegocioException.class);
+
+        verify(reservaRepository, never()).findAll(any(Specification.class), any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("Listar ordenando por un campo no permitido lanza 400")
+    void listarOrdenNoPermitido() {
+        ReservaFiltro filtro = new ReservaFiltro(null, null, null, null, null, null, null);
+        Pageable conOrdenInvalido = PageRequest.of(0, 20, Sort.by("password"));
+        assertThatThrownBy(() -> reservaService.listar(filtro, conOrdenInvalido))
                 .isInstanceOf(ReglaNegocioException.class);
 
         verify(reservaRepository, never()).findAll(any(Specification.class), any(Pageable.class));

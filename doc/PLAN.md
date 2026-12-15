@@ -69,6 +69,9 @@ Cada tarea se desarrolla en su rama `task-<n>-<nombre>` (desde `develop`), termi
 - **Task 11 — `feature/task-11`**: mayor cobertura de pruebas. `@WebMvcTest` de la capa web aislada
   (controllers de reservas y salas), casos borde adicionales y un escenario de concurrencia real
   contra la *exclusion constraint* (solo una reserva simultánea triunfa). 41 tests en total.
+- **Task 12 — `feature/task-12`**: filtros y orden adicionales en `GET /api/reservas`. Filtros por
+  `responsable` (contiene), `estado` y rango `desde`/`hasta` (fechas en la `zona`); orden por
+  `id`/`inicio`/`fin`/`responsable`/`estado` con lista blanca. 46 tests en total.
 
 ## Verificación end-to-end
 ```bash

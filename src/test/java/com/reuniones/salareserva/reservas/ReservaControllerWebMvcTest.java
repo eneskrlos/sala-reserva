@@ -1,7 +1,6 @@
 package com.reuniones.salareserva.reservas;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -121,7 +120,7 @@ class ReservaControllerWebMvcTest {
     @DisplayName("GET -> 200 con la estructura paginada")
     void listarDevuelvePaginaResponse() throws Exception {
         Page<ReservaResponse> pagina = new PageImpl<>(List.of(ejemplo()));
-        when(reservaService.listar(any(), any(), any(), any())).thenReturn(pagina);
+        when(reservaService.listar(any(), any())).thenReturn(pagina);
 
         mockMvc.perform(get("/api/reservas"))
                 .andExpect(status().isOk())
@@ -130,12 +129,12 @@ class ReservaControllerWebMvcTest {
     }
 
     @Test
-    @DisplayName("GET con zona inválida (servicio lanza ReglaNegocioException) -> 400")
-    void listarZonaInvalidaDevuelve400() throws Exception {
-        when(reservaService.listar(any(), any(), eq("Bad/Zone"), any()))
-                .thenThrow(new ReglaNegocioException("Zona horaria inválida: Bad/Zone"));
+    @DisplayName("GET con filtro inválido (servicio lanza ReglaNegocioException) -> 400")
+    void listarFiltroInvalidoDevuelve400() throws Exception {
+        when(reservaService.listar(any(), any()))
+                .thenThrow(new ReglaNegocioException("Estado inválido: PENDIENTE"));
 
-        mockMvc.perform(get("/api/reservas").param("zona", "Bad/Zone"))
+        mockMvc.perform(get("/api/reservas").param("estado", "PENDIENTE"))
                 .andExpect(status().isBadRequest());
     }
 }

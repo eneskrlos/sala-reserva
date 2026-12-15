@@ -4,6 +4,7 @@ import com.reuniones.salareserva.reservas.domain.EstadoReserva;
 import com.reuniones.salareserva.reservas.domain.Reserva;
 import com.reuniones.salareserva.reservas.domain.ReservaRepository;
 import com.reuniones.salareserva.reservas.dto.CrearReservaRequest;
+import com.reuniones.salareserva.reservas.dto.ReservaFiltro;
 import com.reuniones.salareserva.reservas.dto.ReservaResponse;
 import com.reuniones.salareserva.salas.domain.Sala;
 import com.reuniones.salareserva.salas.domain.SalaRepository;
@@ -12,12 +13,13 @@ import com.reuniones.salareserva.shared.exception.ReglaNegocioException;
 import com.reuniones.salareserva.shared.exception.SolapeReservaException;
 import java.time.DateTimeException;
 import java.time.Duration;
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.Set;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -111,17 +113,26 @@ public class ReservaService {
         }
     }
 
+    /** Campos por los que se permite ordenar el listado (lista blanca; evita 500 y filtra internos). */
+    private static final Set<String> CAMPOS_ORDEN = Set.of("id", "inicio", "fin", "responsable", "estado");
+
     /**
-     * Lista reservas con filtros opcionales por sala y por fecha, paginadas. El día del filtro
-     * {@code fecha} se interpreta en la zona horaria {@code zona} (IANA zone id); si es {@code null}
-     * o en blanco se usa la zona por defecto configurada. Una zona inválida produce un 400.
+     * Lista reservas aplicando los filtros opcionales de {@link ReservaFiltro} (sala, día único,
+     * rango de días, responsable y estado), paginadas y ordenadas. Las fechas se interpretan en la
+     * zona del filtro (o la de por defecto). Una zona o un estado inválidos, o un campo de orden no
+     * permitido, producen un 400.
      */
     @Transactional(readOnly = true)
-    public Page<ReservaResponse> listar(Long salaId, LocalDate fecha, String zona, Pageable pageable) {
-        ZoneId zonaId = resolverZona(zona);
+    public Page<ReservaResponse> listar(ReservaFiltro filtro, Pageable pageable) {
+        ZoneId zonaId = resolverZona(filtro.zona());
+        EstadoReserva estado = resolverEstado(filtro.estado());
+        validarOrden(pageable);
         Specification<Reserva> spec = Specification
-                .where(ReservaSpecifications.deSala(salaId))
-                .and(ReservaSpecifications.enFecha(fecha, zonaId));
+                .where(ReservaSpecifications.deSala(filtro.salaId()))
+                .and(ReservaSpecifications.enFecha(filtro.fecha(), zonaId))
+                .and(ReservaSpecifications.enRango(filtro.desde(), filtro.hasta(), zonaId))
+                .and(ReservaSpecifications.deResponsable(filtro.responsable()))
+                .and(ReservaSpecifications.conEstado(estado));
         return reservaRepository.findAll(spec, pageable).map(ReservaResponse::from);
     }
 
@@ -134,6 +145,28 @@ public class ReservaService {
             return ZoneId.of(zona.trim());
         } catch (DateTimeException ex) {
             throw new ReglaNegocioException("Zona horaria inválida: " + zona);
+        }
+    }
+
+    /** Resuelve el estado del filtro (o {@code null}); un valor inválido produce 400. */
+    private EstadoReserva resolverEstado(String estado) {
+        if (estado == null || estado.isBlank()) {
+            return null;
+        }
+        try {
+            return EstadoReserva.valueOf(estado.trim().toUpperCase());
+        } catch (IllegalArgumentException ex) {
+            throw new ReglaNegocioException("Estado inválido: " + estado + " (valores: ACTIVA, CANCELADA)");
+        }
+    }
+
+    /** Verifica que el orden solicitado use solo campos permitidos; si no, produce 400. */
+    private void validarOrden(Pageable pageable) {
+        for (Sort.Order orden : pageable.getSort()) {
+            if (!CAMPOS_ORDEN.contains(orden.getProperty())) {
+                throw new ReglaNegocioException(
+                        "No se puede ordenar por '" + orden.getProperty() + "'. Campos permitidos: " + CAMPOS_ORDEN);
+            }
         }
     }
 

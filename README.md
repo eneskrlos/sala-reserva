@@ -22,6 +22,8 @@ PostgreSQL + Flyway, autenticación JWT y documentación OpenAPI/Swagger.
 - **Filtro por fecha con zona horaria explícita**: el día del filtro `fecha` se interpreta en la
   zona indicada en el parámetro `zona` (IANA zone id); si se omite, se usa una zona por defecto
   configurable (no UTC codificado).
+- **Filtros y orden adicionales** en el listado de reservas: por `responsable` (contiene), `estado`
+  (`ACTIVA`/`CANCELADA`) y rango de días (`desde`/`hasta`), con orden configurable por varios campos.
 
 ---
 
@@ -119,9 +121,20 @@ La configuración tiene valores por defecto para desarrollo local; se pueden sob
 | GET | `/api/reservas` | Público | Lista reservas con filtros y paginación |
 | DELETE | `/api/reservas/{id}` | **JWT** | Cancela una reserva (borrado lógico) |
 
-**Filtros de `GET /api/reservas`:** `salaId`, `fecha` (`YYYY-MM-DD`), `zona` (IANA zone id para
-interpretar el día de `fecha`; p. ej. `America/Sao_Paulo`; por defecto la zona configurada),
-`page`, `size`, `sort`.
+**Filtros de `GET /api/reservas`** (todos opcionales, se combinan con AND):
+
+| Parámetro | Descripción |
+|-----------|-------------|
+| `salaId` | Reservas de una sala |
+| `fecha` (`YYYY-MM-DD`) | Día único (reservas que se solapan con ese día) |
+| `desde` / `hasta` (`YYYY-MM-DD`) | Rango de días, ambos inclusive |
+| `responsable` | Contiene, sin distinguir mayúsculas |
+| `estado` | `ACTIVA` o `CANCELADA` |
+| `zona` | IANA zone id para interpretar `fecha`/`desde`/`hasta` (p. ej. `America/Sao_Paulo`); por defecto la zona configurada |
+| `page` / `size` | Paginación |
+| `sort` | Orden por `id`, `inicio`, `fin`, `responsable` o `estado` (p. ej. `sort=responsable,asc`) |
+
+Un `estado` o una `zona` inválidos, o un campo de `sort` no permitido, devuelven **400**.
 
 ### Ejemplos con `curl`
 
@@ -228,6 +241,10 @@ mvn test
   codificado, `GET /api/reservas` acepta `zona` (IANA zone id) y, si falta, usa una zona por
   defecto configurable. El cálculo del rango del día usa `ZonedDateTime` (sumando un día sobre el
   inicio), de modo que respeta cambios de horario de verano; una zona inválida devuelve **400**.
+- **Filtros dinámicos y orden seguro.** Los filtros del listado se componen con **JPA
+  Specifications** (null-safe, encadenables). El orden (`sort`) se restringe a una **lista blanca**
+  de campos: un campo no permitido devuelve **400** en lugar de un 500, y no se exponen columnas
+  internas como el hash de contraseña.
 - **Esquema gobernado por Flyway** (`ddl-auto=validate`): la base de datos es la fuente de verdad
   del esquema y Hibernate solo valida el mapeo.
 - **Errores consistentes** con `ProblemDetail` (RFC-7807) y un manejador centralizado; los errores
@@ -248,7 +265,8 @@ mvn test
   mínima o máxima para reservar.
 - **Aún más cobertura de pruebas**: sobre la base ya añadida (`@WebMvcTest`, casos borde y
   concurrencia — ver *Tests*), tests de contrato de la API y pruebas de carga/rendimiento.
-- **Filtros y orden adicionales** (por responsable, estado o rango de fechas).
+- **Más filtros del listado** (ya implementados responsable, estado y rango de fechas; ver
+  *Funcionalidad*): p. ej. búsqueda combinada por texto libre o filtros guardados por usuario.
 - **Observabilidad y operación**: Spring Boot Actuator, métricas y logs estructurados, un `Dockerfile` para la aplicación y un pipeline de CI (GitHub Actions).
 - **Gestión de usuarios** (cambio de contraseña, bloqueo) y *rate limiting* en el login.
 
