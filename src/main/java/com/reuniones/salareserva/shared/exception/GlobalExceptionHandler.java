@@ -2,8 +2,10 @@ package com.reuniones.salareserva.shared.exception;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
@@ -68,5 +70,26 @@ public class GlobalExceptionHandler {
         pd.setTitle("No autenticado");
         pd.setDetail("Credenciales inválidas.");
         return pd;
+    }
+
+    /** 403 — Cuenta bloqueada (manual o automáticamente). */
+    @ExceptionHandler(CuentaBloqueadaException.class)
+    public ProblemDetail handleCuentaBloqueada(CuentaBloqueadaException ex) {
+        ProblemDetail pd = ProblemDetail.forStatus(HttpStatus.FORBIDDEN);
+        pd.setTitle("Cuenta bloqueada");
+        pd.setDetail(ex.getMessage());
+        return pd;
+    }
+
+    /** 429 — Demasiados intentos de login (rate limiting), con cabecera Retry-After. */
+    @ExceptionHandler(DemasiadosIntentosException.class)
+    public ResponseEntity<ProblemDetail> handleDemasiadosIntentos(DemasiadosIntentosException ex) {
+        ProblemDetail pd = ProblemDetail.forStatus(HttpStatus.TOO_MANY_REQUESTS);
+        pd.setTitle("Demasiados intentos");
+        pd.setDetail(ex.getMessage());
+        pd.setProperty("retryAfterSegundos", ex.getRetryAfterSegundos());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSegundos()))
+                .body(pd);
     }
 }

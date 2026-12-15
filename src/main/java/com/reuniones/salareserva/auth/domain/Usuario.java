@@ -43,6 +43,13 @@ public class Usuario {
     @Column(nullable = false, length = 30)
     private RolUsuario rol;
 
+    /**
+     * Indica si la cuenta puede autenticarse. Un usuario con {@code activo = false}
+     * está bloqueado (manual o automáticamente) y su login responde 403.
+     */
+    @Column(nullable = false)
+    private Boolean activo;
+
     /** Lo asigna la base de datos (DEFAULT now()); solo lectura desde la app. */
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;

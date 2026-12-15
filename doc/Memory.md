@@ -40,6 +40,19 @@
   configurable** `app.reservas.zona-horaria` (default **`America/Sao_Paulo`**, Brasil). Zona
   inválida → **400**. Decisión: por defecto en zona de negocio (Brasil), no UTC; el cliente puede
   sobrescribir por petición.
+- **Gestión de usuarios + protección del login** (Task 13):
+  - **Cambio de contraseña**: autoservicio (`PUT /api/usuarios/me/password`, exige la contraseña
+    **actual** y que la **nueva sea distinta**) **y** reseteo por ADMIN (`PUT /api/usuarios/{id}/password`,
+    sin pedir la actual).
+  - **Bloqueo de cuentas** (columna `activo`): **manual** por ADMIN (`PUT /{id}/bloquear` y
+    `/desbloquear`) **y automático** tras **5 fallos consecutivos** por usuario. Una cuenta con
+    `activo=false` no puede autenticarse → **403**; el desbloqueo lo hace un ADMIN. Un JWT ya emitido
+    deja de valer al bloquear (se comprueba `isEnabled()`).
+  - **Rate limiting del login**: por **usuario + IP**, **5 fallos / 15 min** → **429** (`Retry-After`).
+    Solo cuentan los intentos **fallidos**; un login correcto reinicia los contadores. Almacén **en
+    memoria** (apto para este monolito de una instancia). Parámetros en `app.seguridad.login`.
+  - Gestión de usuarios (listar/resetear/bloquear/desbloquear) es **solo ADMIN**; el cambio de la
+    propia contraseña, cualquier usuario autenticado.
 
 ## Modelo de datos (detalle)
 ### usuarios
@@ -49,6 +62,7 @@
 | username | VARCHAR | UNIQUE, NOT NULL |
 | password | VARCHAR | NOT NULL (hash BCrypt) |
 | rol | VARCHAR | NOT NULL, DEFAULT 'USER'. Mapeado a enum `RolUsuario` (`ADMIN`/`USER`) con `@Enumerated(STRING)` |
+| activo | BOOLEAN | NOT NULL, DEFAULT true (Task 13, `V4__usuarios_activo.sql`). `false` = cuenta bloqueada |
 | created_at | TIMESTAMPTZ | DEFAULT now() |
 
 ### refresh_tokens (Task 8, migración `V3__refresh_token.sql`)
@@ -211,7 +225,29 @@ Handler (ProblemDetail RFC-7807), Builder, Dependency Injection, Filter Chain (J
   `{id, inicio, fin, responsable, estado}` (si no, 400; evita 500 por `PropertyReferenceException`
   y no expone campos internos como el hash). **Gotcha de tests**: al cambiar la firma de `listar`
   hubo que actualizar los stubs de `@WebMvcTest` (`listar(any(), any())`) y del unitario.
+- **Gestión de usuarios + rate limiting** (Task 13): estado del login en memoria en `ControlAccesoLogin`
+  (`@Component`, dos `ConcurrentHashMap`: ventana fija por `usuario|ip` para el 429, y fallos
+  consecutivos por usuario para el bloqueo). Parámetros en `SeguridadLoginProperties`
+  (`app.seguridad.login`), habilitado en `SecurityConfig` (`@EnableConfigurationProperties`).
+  `AuthService.login(request, ip)` orquesta: `verificarLimite` (429) → cuenta bloqueada (403) →
+  `authenticate` → en fallo `registrarFallo` y, si llega a `maxIntentos`, `activo=false` + 403; en
+  éxito `exito(...)` reinicia contadores. **GOTCHA crítico**: `login` **no** debe ser `@Transactional`
+  — el `save(activo=false)` del bloqueo automático termina lanzando `CuentaBloqueadaException`
+  (RuntimeException) y un rollback por defecto **descartaría el bloqueo**; sin `@Transactional`, el
+  `save` de Spring Data confirma en su propia transacción. La IP llega del controller
+  (`HttpServletRequest.getRemoteAddr()`). Revocación de JWT de cuentas bloqueadas:
+  `UsuarioDetailsService` pone `.disabled(!activo)` **y** `JwtAuthenticationFilter` exige
+  `userDetails.isEnabled()` antes de autenticar (el filtro no pasa por el `AuthenticationProvider`,
+  que es quien normalmente valida `enabled`). Excepciones nuevas: `CuentaBloqueadaException` (403),
+  `DemasiadosIntentosException` (429, lleva `retryAfterSegundos` y setea cabecera `Retry-After` vía
+  `ResponseEntity<ProblemDetail>`). **Gotcha de tests de integración**: el estado en memoria es un
+  singleton compartido entre tests del mismo contexto → `GestionUsuariosIntegrationTest` llama a
+  `controlAcceso.reiniciarTodo()` en `@BeforeEach`; el test de rate limiting usa un **usuario
+  inexistente** (`fantasma`) para aislar el 429 del bloqueo de cuenta (que solo aplica a usuarios
+  existentes). `PUT /me/password` requiere `authenticated()` **antes** de la regla `/api/usuarios/**
+  → ADMIN` en `SecurityConfig` (el orden importa).
 - **Estado del proyecto**: completadas las 7 tareas base + Task 8 (roles + refresh tokens) + Task 9
   (reglas de negocio) + Task 10 (zona del filtro) + Task 11 (cobertura de pruebas) + Task 12
-  (filtros y orden). **46 tests en verde.** Flujo de trabajo: rama por tarea (`feature/task-<n>`),
-  reporte + confirmación por tarea, **commit y push por el usuario**.
+  (filtros y orden) + Task 13 (gestión de usuarios + rate limiting). **73 tests en verde.** Flujo de
+  trabajo: rama por tarea (`feature/task-<n>`), reporte + confirmación por tarea, **commit y push por
+  el usuario**.

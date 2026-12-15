@@ -36,6 +36,14 @@ app:
     duracion-maxima: ${RESERVAS_DURACION_MAXIMA:PT4H}  # duración máxima (ISO-8601, 4 h)
     # Zona por defecto del filtro GET /api/reservas?fecha=... cuando no se envía ?zona (IANA zone id)
     zona-horaria: ${RESERVAS_ZONA_HORARIA:America/Sao_Paulo}
+  # Protección del login (gestión de usuarios y rate limiting)
+  seguridad:
+    login:
+      # Fallos consecutivos por usuario antes de bloquear la cuenta automáticamente
+      max-intentos: ${LOGIN_MAX_INTENTOS:5}
+      # Rate limiting por usuario+IP: fallos permitidos dentro de la ventana antes del 429
+      rate-limit-intentos: ${LOGIN_RATE_LIMIT_INTENTOS:5}
+      rate-limit-ventana: ${LOGIN_RATE_LIMIT_VENTANA:PT15M}  # ventana (ISO-8601, 15 min)
 
 # Documentación OpenAPI / Swagger UI
 springdoc:

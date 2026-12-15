@@ -20,6 +20,7 @@ Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuar
 | 10 | Mejora: Zona horaria explícita en el filtro por fecha | `feature/task-10` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
 | 11 | Mejora: Mayor cobertura de pruebas (@WebMvcTest, casos borde, concurrencia) | `feature/task-11` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
 | 12 | Mejora: Filtros y orden adicionales (responsable, estado, rango de fechas) | `feature/task-12` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
+| 13 | Mejora: Gestión de usuarios (cambio de contraseña, bloqueo) + rate limiting del login | `feature/task-13` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
 
 ## Bitácora
 - **2026-11-24** — Inicio del proyecto. Lectura de `promt_init.txt`, confirmación de decisiones
@@ -122,3 +123,21 @@ Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuar
   (estado inválido, orden no permitido) y +3 de integración (filtros combinados responsable/estado/
   rango/orden, estado inválido → 400, orden inválido → 400). **Suite completa: 46 tests en verde.**
   Verificado con `mvn test` (Testcontainers Postgres). **Confirmación, commit y push pendientes (los realiza el usuario).**
+- **2026-12-14** — Task 13 (mejora: gestión de usuarios + rate limiting), último punto de "qué haría
+  con más tiempo". **Bloqueo de cuentas**: migración `V4__usuarios_activo.sql` (columna `activo`,
+  default TRUE) y campo en la entidad `Usuario`; `UsuarioDetailsService` marca `disabled` a las
+  cuentas bloqueadas y `JwtAuthenticationFilter` comprueba `isEnabled()` (un JWT vigente deja de valer
+  tras el bloqueo). Nuevo `UsuarioController`/`UsuarioService` (`/api/usuarios`): `PUT /me/password`
+  (autoservicio, exige la contraseña actual y que la nueva sea distinta), `PUT /{id}/password` (reseteo
+  por ADMIN), `PUT /{id}/bloquear` y `PUT /{id}/desbloquear` y `GET` listado (todo salvo `/me/password`
+  es solo ADMIN). **Protección del login** en `AuthService.login(request, ip)`: (1) *rate limiting* por
+  `usuario+IP` (5 fallos/15 min → **429** con `Retry-After`), (2) cuenta bloqueada → **403**, (3) bloqueo
+  automático de la cuenta tras 5 fallos consecutivos (`activo=false`, requiere desbloqueo por ADMIN).
+  Estado en memoria (`ControlAccesoLogin`, `ConcurrentHashMap`, apto para monolito de una instancia),
+  parámetros en `SeguridadLoginProperties` (`app.seguridad.login`). Nuevas excepciones
+  `CuentaBloqueadaException` (403) y `DemasiadosIntentosException` (429). Tests: +27 (unitarios
+  `ControlAccesoLoginTest` 6 y `UsuarioServiceTest` 9; web aislada `UsuarioControllerWebMvcTest` 6;
+  integración `GestionUsuariosIntegrationTest` 6: cambio de contraseña, actual incorrecta → 400,
+  bloqueo/desbloqueo por ADMIN, USER no puede bloquear → 403, rate limiting → 429, bloqueo automático →
+  403 + `activo=false`). **Suite completa: 73 tests en verde** (antes 46). Verificado con `mvn test`
+  (Testcontainers Postgres). **Confirmación, commit y push pendientes (los realiza el usuario).**

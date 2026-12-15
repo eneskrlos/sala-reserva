@@ -24,6 +24,11 @@ PostgreSQL + Flyway, autenticación JWT y documentación OpenAPI/Swagger.
   configurable (no UTC codificado).
 - **Filtros y orden adicionales** en el listado de reservas: por `responsable` (contiene), `estado`
   (`ACTIVA`/`CANCELADA`) y rango de días (`desde`/`hasta`), con orden configurable por varios campos.
+- **Gestión de usuarios**: cada usuario puede **cambiar su propia contraseña** (indicando la actual);
+  un **`ADMIN`** puede **resetear** contraseñas, **listar** usuarios y **bloquear/desbloquear** cuentas.
+- **Protección del login**: *rate limiting* por usuario + IP (al superar los intentos permitidos en la
+  ventana → **429** con `Retry-After`) y **bloqueo automático** de la cuenta tras varios fallos
+  consecutivos (login de una cuenta bloqueada → **403**). Todo configurable (ver *Variables de entorno*).
 
 ---
 
@@ -105,6 +110,9 @@ La configuración tiene valores por defecto para desarrollo local; se pueden sob
 | `RESERVAS_HORA_CIERRE` | `18:00` | Hora máxima de fin de una reserva |
 | `RESERVAS_DURACION_MAXIMA` | `PT4H` | Duración máxima de una reserva (ISO-8601) |
 | `RESERVAS_ZONA_HORARIA` | `America/Sao_Paulo` | Zona por defecto del filtro por fecha (IANA zone id) |
+| `LOGIN_MAX_INTENTOS` | `5` | Fallos consecutivos por usuario antes del bloqueo automático de la cuenta |
+| `LOGIN_RATE_LIMIT_INTENTOS` | `5` | Fallos permitidos por usuario + IP dentro de la ventana antes del 429 |
+| `LOGIN_RATE_LIMIT_VENTANA` | `PT15M` | Ventana del *rate limiting* (ISO-8601, 15 min) |
 
 ---
 
@@ -113,8 +121,13 @@ La configuración tiene valores por defecto para desarrollo local; se pueden sob
 | Método | Ruta | Auth | Descripción |
 |--------|------|------|-------------|
 | POST | `/api/auth/register` | Público | Registra un usuario (siempre rol `USER`) |
-| POST | `/api/auth/login` | Público | Devuelve un *access token* + *refresh token* |
+| POST | `/api/auth/login` | Público | *access token* + *refresh token* (429 si supera el *rate limit*, 403 si la cuenta está bloqueada) |
 | POST | `/api/auth/refresh` | Público | Nuevo *access token* a partir de un *refresh token* |
+| GET | `/api/usuarios` | **JWT (ADMIN)** | Lista los usuarios (paginado) |
+| PUT | `/api/usuarios/me/password` | **JWT** | Cambia la propia contraseña (exige la actual) |
+| PUT | `/api/usuarios/{id}/password` | **JWT (ADMIN)** | Restablece la contraseña de un usuario |
+| PUT | `/api/usuarios/{id}/bloquear` | **JWT (ADMIN)** | Bloquea una cuenta |
+| PUT | `/api/usuarios/{id}/desbloquear` | **JWT (ADMIN)** | Desbloquea una cuenta |
 | POST | `/api/salas` | **JWT (ADMIN)** | Crea una sala |
 | GET | `/api/salas` | Público | Lista las salas |
 | POST | `/api/reservas` | **JWT** | Crea una reserva (409 si hay solape) |
@@ -174,7 +187,7 @@ curl -X POST http://localhost:8080/api/auth/refresh \
 ## Modelo de datos
 
 - **usuarios** — `id`, `username` (único), `password` (hash BCrypt), `rol` (`ADMIN`/`USER`),
-  `created_at`.
+  `activo` (bloqueo de cuenta), `created_at`.
 - **salas** — `id`, `nombre` (único), `ubicacion`, `capacidad`, `activa`, `created_at`.
 - **reservas** — `id`, `sala_id` (FK), `responsable`, `inicio`, `fin`, `estado`
   (`ACTIVA`/`CANCELADA`), `created_at`.
@@ -201,8 +214,9 @@ mvn test
   (400/404/409) vía `ProblemDetail`.
 - **Integración** (`@SpringBootTest` + MockMvc): flujo completo de reservas sobre un **PostgreSQL
   real** levantado con **Testcontainers**, con las migraciones Flyway aplicadas; más autorización
-  por roles (un `USER` no puede crear salas → 403), el flujo de *refresh token* y el filtro por
-  fecha con zona horaria.
+  por roles (un `USER` no puede crear salas → 403), el flujo de *refresh token*, el filtro por
+  fecha con zona horaria y la **gestión de usuarios** (cambio de contraseña, bloqueo manual/automático
+  y *rate limiting* del login → 429).
 - **Concurrencia**: varios hilos crean a la vez una reserva del mismo horario y solo una triunfa;
   el resto recibe 409, garantizado por la *exclusion constraint* de PostgreSQL.
 
@@ -245,6 +259,14 @@ mvn test
   Specifications** (null-safe, encadenables). El orden (`sort`) se restringe a una **lista blanca**
   de campos: un campo no permitido devuelve **400** en lugar de un 500, y no se exponen columnas
   internas como el hash de contraseña.
+- **Gestión de usuarios y protección del login.** El cambio de contraseña propia exige la
+  **contraseña actual** (y que la nueva sea distinta); el reseteo, el listado y el bloqueo son solo
+  de `ADMIN`. El bloqueo es una columna `activo`: una cuenta bloqueada no puede autenticarse y un JWT
+  ya emitido deja de valer. El *rate limiting* y el conteo de intentos se mantienen **en memoria**
+  (suficiente para un monolito de una instancia; en multi-instancia se movería a Redis), cuentan solo
+  **fallos** (un login correcto los reinicia) y son dos capas complementarias: el *rate limiting* por
+  usuario + IP frena ráfagas desde un origen (429), y el bloqueo automático por usuario protege una
+  cuenta concreta ante intentos distribuidos (403). Los umbrales son configurables.
 - **Esquema gobernado por Flyway** (`ddl-auto=validate`): la base de datos es la fuente de verdad
   del esquema y Hibernate solo valida el mapeo.
 - **Errores consistentes** con `ProblemDetail` (RFC-7807) y un manejador centralizado; los errores
@@ -268,7 +290,10 @@ mvn test
 - **Más filtros del listado** (ya implementados responsable, estado y rango de fechas; ver
   *Funcionalidad*): p. ej. búsqueda combinada por texto libre o filtros guardados por usuario.
 - **Observabilidad y operación**: Spring Boot Actuator, métricas y logs estructurados, un `Dockerfile` para la aplicación y un pipeline de CI (GitHub Actions).
-- **Gestión de usuarios** (cambio de contraseña, bloqueo) y *rate limiting* en el login.
+- **Gestión de usuarios más completa**: sobre la base ya implementada (cambio/reseteo de contraseña,
+  bloqueo manual/automático y *rate limiting* del login — ver *Funcionalidad*), añadir recuperación de
+  contraseña por email, auditoría de accesos y un almacén distribuido (Redis) para el *rate limiting*
+  en despliegues multi-instancia.
 
 ---
 

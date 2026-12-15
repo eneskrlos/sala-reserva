@@ -1,7 +1,7 @@
 # PLAN.md — API REST Reserva de Salas de Reuniones
 
 > Especificación y plan de ejecución (Spec Driven Development).
-> Última actualización: 2026-11-24.
+> Última actualización: 2026-12-14.
 
 ## Objetivo
 API REST (Java 17 + Spring Boot) para reservar salas de reuniones, con PostgreSQL + Flyway,
@@ -32,8 +32,14 @@ autenticación JWT, documentación Swagger, tests (incl. integración MockMvc) y
 | Método | Ruta | Auth | Resultado |
 |---|---|---|---|
 | POST | `/api/auth/register` | público | 201 crea usuario |
-| POST | `/api/auth/login` | público | 200 + JWT |
-| POST | `/api/salas` | JWT | 201 / 400 |
+| POST | `/api/auth/login` | público | 200 + JWT (429 si se supera el rate limit, 403 si la cuenta está bloqueada) |
+| POST | `/api/auth/refresh` | público | 200 + nuevo access token |
+| GET | `/api/usuarios` | JWT (ADMIN) | 200 lista paginada |
+| PUT | `/api/usuarios/me/password` | JWT | 204 (cambia la propia contraseña) |
+| PUT | `/api/usuarios/{id}/password` | JWT (ADMIN) | 204 (reseteo) |
+| PUT | `/api/usuarios/{id}/bloquear` | JWT (ADMIN) | 200 (activo=false) |
+| PUT | `/api/usuarios/{id}/desbloquear` | JWT (ADMIN) | 200 (activo=true) |
+| POST | `/api/salas` | JWT (ADMIN) | 201 / 400 |
 | GET | `/api/salas` | público | 200 lista |
 | POST | `/api/reservas` | JWT | 201 / 400 / 409 |
 | GET | `/api/reservas` | público | 200 paginado + filtros `salaId`, `fecha` |
@@ -72,6 +78,11 @@ Cada tarea se desarrolla en su rama `task-<n>-<nombre>` (desde `develop`), termi
 - **Task 12 — `feature/task-12`**: filtros y orden adicionales en `GET /api/reservas`. Filtros por
   `responsable` (contiene), `estado` y rango `desde`/`hasta` (fechas en la `zona`); orden por
   `id`/`inicio`/`fin`/`responsable`/`estado` con lista blanca. 46 tests en total.
+- **Task 13 — `feature/task-13`**: gestión de usuarios y protección del login. Módulo de usuarios
+  (`/api/usuarios`): cambio de contraseña propia (exige la actual) y reseteo por ADMIN; bloqueo
+  manual/desbloqueo por ADMIN (columna `activo`, migración `V4`). Login endurecido: *rate limiting*
+  por usuario+IP (5/15 min → 429) y bloqueo automático de la cuenta tras 5 fallos consecutivos
+  (→ 403). Parámetros en `app.seguridad.login`. 73 tests en total.
 
 ## Verificación end-to-end
 ```bash
