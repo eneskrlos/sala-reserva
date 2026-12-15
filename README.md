@@ -29,6 +29,10 @@ PostgreSQL + Flyway, autenticación JWT y documentación OpenAPI/Swagger.
 - **Protección del login**: *rate limiting* por usuario + IP (al superar los intentos permitidos en la
   ventana → **429** con `Retry-After`) y **bloqueo automático** de la cuenta tras varios fallos
   consecutivos (login de una cuenta bloqueada → **403**). Todo configurable (ver *Variables de entorno*).
+- **Observabilidad y operación**: **Spring Boot Actuator** (`health`/`info` públicos; `metrics` y
+  `prometheus` solo ADMIN), **métricas en formato Prometheus**, **logs estructurados en JSON** (perfil
+  `prod`) con un `requestId` de correlación por petición, e **imagen Docker** propia con `docker compose`
+  que levanta aplicación + base de datos (ver *Observabilidad y operación* y *Cómo ejecutarlo*).
 
 ---
 
@@ -43,6 +47,8 @@ PostgreSQL + Flyway, autenticación JWT y documentación OpenAPI/Swagger.
 | Documentación | springdoc-openapi (Swagger UI) |
 | Build | Maven |
 | Tests | JUnit 5, Mockito, MockMvc, Testcontainers |
+| Observabilidad | Spring Boot Actuator, Micrometer (Prometheus), logs JSON (logstash-logback-encoder) |
+| Empaquetado | Dockerfile multi-stage + Docker Compose |
 
 **Arquitectura:** monolito modular. Paquete base `com.reuniones.salareserva` con los módulos
 `auth`, `salas`, `reservas` y `shared` (configuración, manejo de errores, DTOs comunes).
@@ -59,7 +65,20 @@ PostgreSQL + Flyway, autenticación JWT y documentación OpenAPI/Swagger.
 
 ## Cómo ejecutarlo
 
-### 1. Levantar la base de datos
+### Opción A — Todo con Docker (app + base de datos)
+
+Construye la imagen de la aplicación y la levanta junto a PostgreSQL con un solo comando:
+
+```bash
+docker compose up --build
+```
+
+La app arranca con el perfil `prod` (logs en JSON) y queda en `http://localhost:8080`; la BD queda
+sana antes de arrancar la aplicación (`depends_on: condition: service_healthy`).
+
+### Opción B — App local + base de datos en Docker
+
+**1. Levantar la base de datos**
 
 ```bash
 docker compose up -d db
@@ -68,15 +87,15 @@ docker compose up -d db
 Esto inicia PostgreSQL 16 en `127.0.0.1:5439` (base `sala_reserva`, usuario/clave `sala`/`sala`).
 Flyway crea el esquema y los datos semilla al arrancar la aplicación.
 
-### 2. Ejecutar la aplicación
+**2. Ejecutar la aplicación**
 
 ```bash
 mvn spring-boot:run
 ```
 
-La API queda en `http://localhost:8080`.
+La API queda en `http://localhost:8080` (perfil por defecto: logs legibles para humanos).
 
-### 3. Documentación interactiva (Swagger UI)
+### Documentación interactiva (Swagger UI)
 
 ```
 http://localhost:8080/swagger-ui.html
@@ -100,6 +119,7 @@ La configuración tiene valores por defecto para desarrollo local; se pueden sob
 
 | Variable | Por defecto | Descripción |
 |----------|-------------|-------------|
+| `SPRING_PROFILES_ACTIVE` | *(ninguno)* | Perfil activo. `prod` activa logs en JSON (lo usa `docker compose`) |
 | `DB_URL` | `jdbc:postgresql://localhost:5439/sala_reserva` | URL JDBC |
 | `DB_USER` / `DB_PASSWORD` | `sala` / `sala` | Credenciales de BD |
 | `SERVER_PORT` | `8080` | Puerto HTTP |
@@ -133,6 +153,8 @@ La configuración tiene valores por defecto para desarrollo local; se pueden sob
 | POST | `/api/reservas` | **JWT** | Crea una reserva (409 si hay solape) |
 | GET | `/api/reservas` | Público | Lista reservas con filtros y paginación |
 | DELETE | `/api/reservas/{id}` | **JWT** | Cancela una reserva (borrado lógico) |
+| GET | `/actuator/health`, `/actuator/info` | Público | Estado de salud y datos de build |
+| GET | `/actuator/metrics`, `/actuator/prometheus` | **JWT (ADMIN)** | Métricas (incl. formato Prometheus) |
 
 **Filtros de `GET /api/reservas`** (todos opcionales, se combinan con AND):
 
@@ -198,6 +220,44 @@ curl -X POST http://localhost:8080/api/auth/refresh \
 dos niveles: validación en el servicio (respuesta 409 clara) y una *exclusion constraint* de
 PostgreSQL (`EXCLUDE USING gist` sobre `tstzrange`) como red de seguridad ante concurrencia. El
 intervalo es `[inicio, fin)`: una reserva que termina justo cuando otra empieza **no** se solapa.
+
+---
+
+## Observabilidad y operación
+
+### Actuator y métricas
+
+- **`GET /actuator/health`** e **`/actuator/info`** son **públicos** (pensados para el *healthcheck*
+  del balanceador/orquestador y el monitoreo). `health` solo muestra el detalle por componentes a un
+  `ADMIN` autenticado; de forma anónima devuelve únicamente el estado (`UP`/`DOWN`).
+- **`GET /actuator/metrics`** y **`GET /actuator/prometheus`** requieren **JWT con rol `ADMIN`**.
+  `prometheus` expone las métricas en el formato que *scrapea* Prometheus (listo para Grafana).
+
+```bash
+# Health (público)
+curl http://localhost:8080/actuator/health
+
+# Métricas Prometheus (requiere token de ADMIN)
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/actuator/prometheus
+```
+
+### Logs estructurados
+
+En el perfil **`prod`** los logs se emiten en **JSON** (una línea por evento, lista para indexar en
+ELK/Loki/CloudWatch); en desarrollo se mantienen legibles para humanos. Cada petición recibe un
+identificador de correlación **`requestId`**, visible en la cabecera de respuesta `X-Request-Id` y
+en cada línea de log de esa petición (se respeta un `X-Request-Id` entrante si el cliente lo envía).
+
+### Docker
+
+El `Dockerfile` es *multi-stage*: compila con Maven, extrae el jar en **capas** (mejor cacheo) y lo
+ejecuta sobre una imagen `eclipse-temurin:21-jre-alpine` con un **usuario no-root** y un `HEALTHCHECK`
+contra `/actuator/health`.
+
+```bash
+docker build -t sala-reserva:latest .   # construir solo la imagen
+docker compose up --build                # app + base de datos juntas
+```
 
 ---
 
@@ -267,6 +327,11 @@ mvn test
   **fallos** (un login correcto los reinicia) y son dos capas complementarias: el *rate limiting* por
   usuario + IP frena ráfagas desde un origen (429), y el bloqueo automático por usuario protege una
   cuenta concreta ante intentos distribuidos (403). Los umbrales son configurables.
+- **Observabilidad lista para producción.** Actuator expone `health`/`info` en abierto (los necesita
+  el orquestador) pero deja `metrics`/`prometheus` tras rol `ADMIN`, para no filtrar datos internos.
+  Los logs son JSON **solo en `prod`** (en local estorbaría la legibilidad), y cada petición lleva un
+  `requestId` de correlación: sin él, los logs estructurados pierden casi toda su utilidad para
+  diagnosticar. La imagen Docker es *multi-stage*, por capas y sin root, por tamaño y seguridad.
 - **Esquema gobernado por Flyway** (`ddl-auto=validate`): la base de datos es la fuente de verdad
   del esquema y Hibernate solo valida el mapeo.
 - **Errores consistentes** con `ProblemDetail` (RFC-7807) y un manejador centralizado; los errores
@@ -289,7 +354,9 @@ mvn test
   concurrencia — ver *Tests*), tests de contrato de la API y pruebas de carga/rendimiento.
 - **Más filtros del listado** (ya implementados responsable, estado y rango de fechas; ver
   *Funcionalidad*): p. ej. búsqueda combinada por texto libre o filtros guardados por usuario.
-- **Observabilidad y operación**: Spring Boot Actuator, métricas y logs estructurados, un `Dockerfile` para la aplicación y un pipeline de CI (GitHub Actions).
+- **Operación avanzada**: sobre la base ya implementada (Actuator, métricas Prometheus, logs JSON y
+  `Dockerfile` + Compose — ver *Observabilidad y operación*), añadir un pipeline de **CI/CD** (GitHub
+  Actions), *tracing* distribuido (OpenTelemetry) y *dashboards* de Grafana.
 - **Gestión de usuarios más completa**: sobre la base ya implementada (cambio/reseteo de contraseña,
   bloqueo manual/automático y *rate limiting* del login — ver *Funcionalidad*), añadir recuperación de
   contraseña por email, auditoría de accesos y un almacén distribuido (Redis) para el *rate limiting*

@@ -21,6 +21,7 @@ Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuar
 | 11 | Mejora: Mayor cobertura de pruebas (@WebMvcTest, casos borde, concurrencia) | `feature/task-11` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
 | 12 | Mejora: Filtros y orden adicionales (responsable, estado, rango de fechas) | `feature/task-12` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
 | 13 | Mejora: Gestión de usuarios (cambio de contraseña, bloqueo) + rate limiting del login | `feature/task-13` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
+| 14 | Mejora: Observabilidad y operación (Actuator, métricas Prometheus, logs JSON, Dockerfile) | `feature/task-14` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
 
 ## Bitácora
 - **2026-11-24** — Inicio del proyecto. Lectura de `promt_init.txt`, confirmación de decisiones
@@ -141,3 +142,21 @@ Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuar
   bloqueo/desbloqueo por ADMIN, USER no puede bloquear → 403, rate limiting → 429, bloqueo automático →
   403 + `activo=false`). **Suite completa: 73 tests en verde** (antes 46). Verificado con `mvn test`
   (Testcontainers Postgres). **Confirmación, commit y push pendientes (los realiza el usuario).**
+- **2026-12-15** — Task 14 (mejora: observabilidad y operación), último punto de "qué haría con más
+  tiempo". **Actuator**: dependencia `spring-boot-starter-actuator`; `/actuator/health` e `/info`
+  públicos (health con `show-details: when-authorized`, roles ADMIN), y `metrics`/`prometheus` tras
+  rol **ADMIN** (reglas en `SecurityConfig`); `build-info` del plugin de Spring Boot puebla `/info`.
+  **Métricas**: `micrometer-registry-prometheus` expone `/actuator/prometheus` (scrapeable), con tag
+  `application`. **Logs estructurados**: `logback-spring.xml` con `logstash-logback-encoder` — consola
+  legible por defecto y **JSON solo en el perfil `prod`**; un `RequestIdFilter` (MDC `requestId` +
+  cabecera `X-Request-Id`) permite correlacionar los logs de una misma petición. **Docker**: `Dockerfile`
+  multi-stage (build Maven → extracción de *layered jars* → runtime `eclipse-temurin:21-jre-alpine`,
+  usuario no-root, `HEALTHCHECK` contra `/actuator/health`, `JarLauncher`), `.dockerignore`, y servicio
+  `app` añadido a `docker-compose.yml` (depende de la BD *healthy*, perfil `prod`, publica 8080). No se
+  añadieron tests nuevos (cambios de infraestructura/configuración); **suite sin cambios: 73 tests en
+  verde** (verificado con `mvn test`). Mecánica del Dockerfile verificada en el host (jar por capas +
+  launcher + `build-info.properties`); el `docker build` completo no cerró dentro del límite de tiempo
+  del entorno por la re-descarga de dependencias dentro del contenedor. **Nota**: el test de concurrencia
+  de Task 11 es *flaky* (bajo carga, un *deadlock* de Postgres `40P01` puede sustituir al solape `23P01`
+  esperado); conviene endurecerlo (traducir también `CannotAcquireLockException` a `SolapeReservaException`)
+  — anotado, pendiente de decisión del usuario. **Confirmación, commit y push pendientes (los realiza el usuario).**

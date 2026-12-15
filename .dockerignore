@@ -1,0 +1,16 @@
+# No enviar al contexto de build de Docker lo que no hace falta
+target/
+.git/
+.gitignore
+.idea/
+*.iml
+.vscode/
+.mvn/
+mvnw
+mvnw.cmd
+doc/
+README.md
+Dockerfile
+.dockerignore
+docker-compose.yml
+*.log

@@ -1,7 +1,7 @@
 # PLAN.md — API REST Reserva de Salas de Reuniones
 
 > Especificación y plan de ejecución (Spec Driven Development).
-> Última actualización: 2026-12-14.
+> Última actualización: 2026-12-15.
 
 ## Objetivo
 API REST (Java 17 + Spring Boot) para reservar salas de reuniones, con PostgreSQL + Flyway,
@@ -44,6 +44,8 @@ autenticación JWT, documentación Swagger, tests (incl. integración MockMvc) y
 | POST | `/api/reservas` | JWT | 201 / 400 / 409 |
 | GET | `/api/reservas` | público | 200 paginado + filtros `salaId`, `fecha` |
 | DELETE | `/api/reservas/{id}` | JWT | 204 (borrado lógico → CANCELADA) |
+| GET | `/actuator/health`, `/actuator/info` | público | Estado y datos de build |
+| GET | `/actuator/metrics`, `/actuator/prometheus` | JWT (ADMIN) | Métricas (Prometheus) |
 
 ## Secuencia de tareas
 Cada tarea se desarrolla en su rama `task-<n>-<nombre>` (desde `develop`), termina con un
@@ -83,6 +85,11 @@ Cada tarea se desarrolla en su rama `task-<n>-<nombre>` (desde `develop`), termi
   manual/desbloqueo por ADMIN (columna `activo`, migración `V4`). Login endurecido: *rate limiting*
   por usuario+IP (5/15 min → 429) y bloqueo automático de la cuenta tras 5 fallos consecutivos
   (→ 403). Parámetros en `app.seguridad.login`. 73 tests en total.
+- **Task 14 — `feature/task-14`**: observabilidad y operación. Spring Boot Actuator
+  (`/actuator/health` e `/info` públicos; `metrics` y `prometheus` solo ADMIN), métricas en formato
+  Prometheus (Micrometer), logs estructurados en JSON bajo el perfil `prod` (logstash-logback-encoder)
+  con `requestId` de correlación, y empaquetado Docker: `Dockerfile` multi-stage (no-root, layered
+  jars) + servicio `app` en `docker-compose`. Sin tests nuevos (infraestructura); 73 tests en total.
 
 ## Verificación end-to-end
 ```bash

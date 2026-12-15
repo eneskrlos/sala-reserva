@@ -60,6 +60,10 @@ public class SecurityConfig {
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(RUTAS_PUBLICAS).permitAll()
+                        // Observabilidad: health e info públicos (balanceador/monitoreo);
+                        // metrics, prometheus y demás endpoints de Actuator solo ADMIN.
+                        .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
+                        .requestMatchers("/actuator/**").hasRole("ADMIN")
                         // Consultas públicas
                         .requestMatchers(HttpMethod.GET, "/api/salas/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/reservas/**").permitAll()

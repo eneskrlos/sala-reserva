@@ -51,3 +51,33 @@ springdoc:
     path: /swagger-ui.html
   api-docs:
     path: /v3/api-docs
+
+# Observabilidad (Spring Boot Actuator + métricas Prometheus)
+management:
+  endpoints:
+    web:
+      exposure:
+        # health e info son públicos; metrics y prometheus quedan tras rol ADMIN (SecurityConfig)
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      # Anónimo ve solo el estado (UP/DOWN); un ADMIN autenticado ve el detalle por componentes
+      show-details: when-authorized
+      show-components: when-authorized
+      roles: ADMIN
+  info:
+    env:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+# Datos expuestos en /actuator/info
+info:
+  app:
+    name: ${spring.application.name}
+    description: API REST para reservar salas de reuniones

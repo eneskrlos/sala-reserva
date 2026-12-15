@@ -1,7 +1,7 @@
 # Memory.md — Memoria del proyecto
 
 > Decisiones, modelo de datos y aprendizajes que deben persistir entre sesiones.
-> Última actualización: 2026-12-14.
+> Última actualización: 2026-12-15.
 
 ## Contexto
 - Proyecto greenfield. Repo en GitHub: `git@github.com:eneskrlos/sala-reserva.git`.
@@ -53,6 +53,17 @@
     memoria** (apto para este monolito de una instancia). Parámetros en `app.seguridad.login`.
   - Gestión de usuarios (listar/resetear/bloquear/desbloquear) es **solo ADMIN**; el cambio de la
     propia contraseña, cualquier usuario autenticado.
+- **Observabilidad y operación** (Task 14):
+  - **Actuator**: `/actuator/health` e `/info` **públicos** (para balanceador/monitoreo); `metrics`,
+    `prometheus` y el resto, **solo ADMIN**. `health` revela el detalle por componentes solo a un
+    ADMIN autenticado (`show-details: when-authorized`).
+  - **Métricas en Prometheus**: se expone `/actuator/prometheus` (Micrometer) como formato estándar
+    para scrapeo. *(Consecuencia de ponerlo tras ADMIN: un Prometheus externo debe scrapear con
+    credenciales; si molestara, la alternativa es el puerto de management separado.)*
+  - **Logs**: JSON estructurado **solo en el perfil `prod`**; en dev/local se mantienen legibles.
+    Cada petición lleva un `requestId` (correlación) propagado por MDC y cabecera `X-Request-Id`.
+  - **Docker**: imagen propia (Dockerfile multi-stage, no-root, *layered jars*) y `docker compose up`
+    levanta **app + BD** juntas (la app usa el perfil `prod`).
 
 ## Modelo de datos (detalle)
 ### usuarios
@@ -246,8 +257,29 @@ Handler (ProblemDetail RFC-7807), Builder, Dependency Injection, Filter Chain (J
   inexistente** (`fantasma`) para aislar el 429 del bloqueo de cuenta (que solo aplica a usuarios
   existentes). `PUT /me/password` requiere `authenticated()` **antes** de la regla `/api/usuarios/**
   → ADMIN` en `SecurityConfig` (el orden importa).
+- **Observabilidad y operación** (Task 14): `spring-boot-starter-actuator` + `micrometer-registry-prometheus`.
+  **Gotchas de versión (Spring Boot 3.3.5, no 3.4)**: (1) el *structured logging* nativo es de 3.4 →
+  aquí se usa `logstash-logback-encoder` (v8.0, que casa con logback 1.5 de Boot 3.3) en un
+  `logback-spring.xml` con bloques `<springProfile name="prod">` para JSON y `name="!prod">` para
+  consola; (2) la propiedad `management.endpoint.<id>.access` también es de 3.4 → en 3.3 basta con la
+  exposición (`management.endpoints.web.exposure.include`) y `enabled`. `build-info` se añade como
+  `execution` del `spring-boot-maven-plugin` (genera `META-INF/build-info.properties` → puebla
+  `/actuator/info`). Seguridad: en `SecurityConfig`, `/actuator/health/**` e `/actuator/info`
+  `permitAll` **antes** de `/actuator/** hasRole("ADMIN")` (el orden importa). `RequestIdFilter`
+  (`OncePerRequestFilter`, `@Order(HIGHEST_PRECEDENCE)`) setea el MDC `requestId` y **lo limpia en
+  `finally`** (el hilo se reutiliza). **Docker**: Dockerfile multi-stage; el `ENTRYPOINT` usa
+  `org.springframework.boot.loader.launch.JarLauncher` (nuevo paquete `.launch` desde Boot 3.2). El
+  `layertools` jarmode sale **deprecado** en 3.3 (funciona; alternativa nueva `-Djarmode=tools extract
+  --layers --launcher`). En compose, la app conecta a `db:5432` (red interna), no al `5439` del host.
+- **Test flaky conocido** (Task 11, `ReservaConcurrenciaIntegrationTest`): bajo carga, los perdedores
+  de la carrera pueden fallar con **`deadlock detected` (`40P01` → `CannotAcquireLockException`)** en
+  vez de con la violación de la *exclusion constraint* (`23P01` → `DataIntegrityViolationException` →
+  `SolapeReservaException`). El test solo tolera el solape, así que falla de forma intermitente.
+  **Raíz y arreglo propuesto** (pendiente de confirmación): en `ReservaService.crear` traducir también
+  `CannotAcquireLockException` (y en general el deadlock) a `SolapeReservaException`/409, porque en
+  producción hoy un deadlock saldría como 500 en vez de 409.
 - **Estado del proyecto**: completadas las 7 tareas base + Task 8 (roles + refresh tokens) + Task 9
   (reglas de negocio) + Task 10 (zona del filtro) + Task 11 (cobertura de pruebas) + Task 12
-  (filtros y orden) + Task 13 (gestión de usuarios + rate limiting). **73 tests en verde.** Flujo de
-  trabajo: rama por tarea (`feature/task-<n>`), reporte + confirmación por tarea, **commit y push por
-  el usuario**.
+  (filtros y orden) + Task 13 (gestión de usuarios + rate limiting) + Task 14 (observabilidad y
+  operación). **73 tests en verde.** Flujo de trabajo: rama por tarea (`feature/task-<n>`), reporte +
+  confirmación por tarea, **commit y push por el usuario**.

@@ -17,5 +17,29 @@ services:
       timeout: 3s
       retries: 10
 
+  app:
+    build: .
+    container_name: sala-reserva-app
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # Dentro de la red de compose se conecta al contenedor 'db' por el puerto 5432
+      DB_URL: jdbc:postgresql://db:5432/sala_reserva
+      DB_USER: sala
+      DB_PASSWORD: sala
+      # Perfil 'prod' => logs estructurados (JSON)
+      SPRING_PROFILES_ACTIVE: prod
+      # Secreto de desarrollo; CAMBIAR en un despliegue real (mín. 32 bytes)
+      JWT_SECRET: cambiar-este-secreto-super-seguro-para-sala-reserva-jwt-2026
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 40s
+
 volumes:
   sala_reserva_pgdata:
