@@ -1,7 +1,7 @@
 # Memory.md — Memoria del proyecto
 
 > Decisiones, modelo de datos y aprendizajes que deben persistir entre sesiones.
-> Última actualización: 2026-12-15.
+> Última actualización: 2026-12-16.
 
 ## Contexto
 - Proyecto greenfield. Repo en GitHub: `git@github.com:eneskrlos/sala-reserva.git`.
@@ -271,15 +271,19 @@ Handler (ProblemDetail RFC-7807), Builder, Dependency Injection, Filter Chain (J
   `org.springframework.boot.loader.launch.JarLauncher` (nuevo paquete `.launch` desde Boot 3.2). El
   `layertools` jarmode sale **deprecado** en 3.3 (funciona; alternativa nueva `-Djarmode=tools extract
   --layers --launcher`). En compose, la app conecta a `db:5432` (red interna), no al `5439` del host.
-- **Test flaky conocido** (Task 11, `ReservaConcurrenciaIntegrationTest`): bajo carga, los perdedores
-  de la carrera pueden fallar con **`deadlock detected` (`40P01` → `CannotAcquireLockException`)** en
-  vez de con la violación de la *exclusion constraint* (`23P01` → `DataIntegrityViolationException` →
-  `SolapeReservaException`). El test solo tolera el solape, así que falla de forma intermitente.
-  **Raíz y arreglo propuesto** (pendiente de confirmación): en `ReservaService.crear` traducir también
-  `CannotAcquireLockException` (y en general el deadlock) a `SolapeReservaException`/409, porque en
-  producción hoy un deadlock saldría como 500 en vez de 409.
+- **Concurrencia de reservas: deadlock → 409** (Task 15, resuelve la fragilidad detectada en Task 11).
+  Bajo carga, los perdedores de la carrera pueden fallar con **`deadlock detected` (`40P01` →
+  `CannotAcquireLockException`)** en vez de con la violación de la *exclusion constraint* (`23P01` →
+  `DataIntegrityViolationException` → `SolapeReservaException`). El interbloqueo nace de la contención
+  entre inserciones sobre el mismo rango del índice GiST de `excl_reservas_solape`. **Arreglo**:
+  `ReservaService.crear` captura ahora **ambas** excepciones y las traduce a `SolapeReservaException`/409
+  (antes el deadlock salía como 500). Es correcto porque en este flujo de inserción el único punto de
+  contención es ese índice, así que un interbloqueo aquí implica igualmente solape. El
+  `ReservaConcurrenciaIntegrationTest` (que solo tolera `SolapeReservaException`) deja de ser *flaky*:
+  pasa de forma estable aunque el log registre deadlocks. Alternativa más "pura" descartada por
+  complejidad: reintentar la transacción en deadlock (requiere el reintento fuera de `@Transactional`).
 - **Estado del proyecto**: completadas las 7 tareas base + Task 8 (roles + refresh tokens) + Task 9
   (reglas de negocio) + Task 10 (zona del filtro) + Task 11 (cobertura de pruebas) + Task 12
   (filtros y orden) + Task 13 (gestión de usuarios + rate limiting) + Task 14 (observabilidad y
-  operación). **73 tests en verde.** Flujo de trabajo: rama por tarea (`feature/task-<n>`), reporte +
+  operación) + Task 15 (fix deadlock de concurrencia → 409). **73 tests en verde.** Flujo de trabajo: rama por tarea (`feature/task-<n>`), reporte +
   confirmación por tarea, **commit y push por el usuario**.

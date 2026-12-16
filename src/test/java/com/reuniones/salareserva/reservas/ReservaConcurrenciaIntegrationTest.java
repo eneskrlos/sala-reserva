@@ -29,9 +29,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * Escenario de <b>concurrencia real</b> sobre PostgreSQL (Testcontainers): varios hilos intentan
  * crear a la vez reservas totalmente solapadas en la misma sala. La red de seguridad de la base de
  * datos (la <i>exclusion constraint</i> {@code excl_reservas_solape}) debe garantizar que solo
- * una tenga éxito; el resto recibe {@link SolapeReservaException} (el servicio traduce la
- * {@code DataIntegrityViolationException} del constraint), aunque todas pasen la validación previa
- * {@code existeSolape} por no haber confirmado todavía ninguna transacción.
+ * una tenga éxito; el resto recibe {@link SolapeReservaException}, aunque todas pasen la
+ * validación previa {@code existeSolape} por no haber confirmado todavía ninguna transacción.
+ * El servicio traduce a 409 tanto la violación directa del constraint
+ * ({@code DataIntegrityViolationException}, SQLSTATE 23P01) como el interbloqueo que puede
+ * producir la contención sobre el índice GiST ({@code CannotAcquireLockException}, SQLSTATE 40P01).
  */
 @SpringBootTest
 @Testcontainers

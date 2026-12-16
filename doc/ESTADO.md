@@ -1,7 +1,7 @@
 # ESTADO.md — Tablero de progreso
 
 > Estado de cada tarea del proyecto. Se actualiza al cerrar cada tarea.
-> Última actualización: 2026-12-14.
+> Última actualización: 2026-12-16.
 
 Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuario)
 
@@ -22,6 +22,7 @@ Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuar
 | 12 | Mejora: Filtros y orden adicionales (responsable, estado, rango de fechas) | `feature/task-12` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
 | 13 | Mejora: Gestión de usuarios (cambio de contraseña, bloqueo) + rate limiting del login | `feature/task-13` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
 | 14 | Mejora: Observabilidad y operación (Actuator, métricas Prometheus, logs JSON, Dockerfile) | `feature/task-14` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
+| 15 | Fix: Traducir el deadlock de concurrencia (40P01) a 409 en `ReservaService.crear` | `feature/task-15` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
 
 ## Bitácora
 - **2026-11-24** — Inicio del proyecto. Lectura de `promt_init.txt`, confirmación de decisiones
@@ -160,3 +161,16 @@ Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuar
   de Task 11 es *flaky* (bajo carga, un *deadlock* de Postgres `40P01` puede sustituir al solape `23P01`
   esperado); conviene endurecerlo (traducir también `CannotAcquireLockException` a `SolapeReservaException`)
   — anotado, pendiente de decisión del usuario. **Confirmación, commit y push pendientes (los realiza el usuario).**
+- **2026-12-16** — Task 15 (fix: deadlock de concurrencia → 409). Se resuelve la fragilidad anotada en
+  Task 14. Bajo alta concurrencia, dos inserciones que compiten por el mismo rango del índice GiST de la
+  *exclusion constraint* `excl_reservas_solape` pueden provocar un **interbloqueo** de Postgres (SQLSTATE
+  **40P01**) en lugar de la violación directa del constraint (**23P01**); Spring lo mapea a
+  `CannotAcquireLockException` (no a `DataIntegrityViolationException`), por lo que hasta ahora el perdedor
+  del interbloqueo recibía un **500** en vez del **409** esperado. `ReservaService.crear(...)` ahora captura
+  también `CannotAcquireLockException` y la traduce a `SolapeReservaException` (**409**): en este flujo de
+  inserción el único punto de contención es ese índice, así que un interbloqueo aquí implica igualmente
+  solape. No se añaden tests nuevos (el `ReservaConcurrenciaIntegrationTest` de Task 11 ya cubre justo este
+  caso y era el que fallaba de forma intermitente); se actualizó su Javadoc. Verificado: el test de
+  concurrencia **pasa 4/4 corridas seguidas** aun con *deadlocks* registrados en el log, y la **suite
+  completa queda en 73 tests en verde** (`mvn test`, Testcontainers Postgres).
+  **Confirmación, commit y push pendientes (los realiza el usuario).**

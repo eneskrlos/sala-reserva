@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.Set;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -68,7 +69,15 @@ public class ReservaService {
         try {
             return ReservaResponse.from(reservaRepository.saveAndFlush(reserva));
         } catch (DataIntegrityViolationException ex) {
-            // Red de seguridad: la exclusion constraint detectó un solape por concurrencia.
+            // Red de seguridad: la exclusion constraint detectó un solape por concurrencia
+            // (violación del constraint, SQLSTATE 23P01).
+            throw new SolapeReservaException();
+        } catch (CannotAcquireLockException ex) {
+            // Bajo concurrencia alta, dos inserciones que compiten por el mismo rango del índice
+            // GiST de la exclusion constraint pueden provocar un interbloqueo (deadlock, SQLSTATE
+            // 40P01) en lugar de una violación directa del constraint. En este flujo de inserción
+            // el único punto de contención es ese índice, así que el perdedor del interbloqueo
+            // también falló por solape: se traduce igualmente a 409 (y no a un 500 genérico).
             throw new SolapeReservaException();
         }
     }

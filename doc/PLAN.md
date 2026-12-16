@@ -90,6 +90,11 @@ Cada tarea se desarrolla en su rama `task-<n>-<nombre>` (desde `develop`), termi
   Prometheus (Micrometer), logs estructurados en JSON bajo el perfil `prod` (logstash-logback-encoder)
   con `requestId` de correlación, y empaquetado Docker: `Dockerfile` multi-stage (no-root, layered
   jars) + servicio `app` en `docker-compose`. Sin tests nuevos (infraestructura); 73 tests en total.
+- **Task 15 — `feature/task-15`**: fix de concurrencia. Bajo alta carga, un *deadlock* de Postgres
+  (`40P01` → `CannotAcquireLockException`) podía sustituir a la violación de la *exclusion constraint*
+  (`23P01`) y salir como **500**. `ReservaService.crear` ahora traduce también ese caso a
+  `SolapeReservaException` (**409**), lo que además estabiliza `ReservaConcurrenciaIntegrationTest`
+  (antes *flaky*). Sin tests nuevos; 73 tests en total.
 
 ## Verificación end-to-end
 ```bash
