@@ -289,8 +289,15 @@ Handler (ProblemDetail RFC-7807), Builder, Dependency Injection, Filter Chain (J
   Cliente HTTP `src/api/client.ts`: axios con *interceptor* que adjunta `Authorization: Bearer` y, ante
   **401**, refresca el token una sola vez (single-flight) y reintenta; si falla, cierra sesión. En dev,
   **proxy de Vite** (`/api → http://localhost:8080`) evita CORS (el backend no lo configura). Entrega por
-  etapas: A (auth+routing, hecha), B (salas: carrusel USER / tabla ADMIN), C (reservas ADMIN), D (usuarios
-  ADMIN). Verificación del front: `npm run build` (tsc+vite) y `npm run lint` (oxlint).
+  etapas: A (auth+routing, hecha), **B (salas: carrusel USER + reservar / tabla ADMIN + crear, hecha)**,
+  C (reservas ADMIN), D (usuarios ADMIN). Capa de datos con TanStack Query por feature
+  (`features/<x>/queries.ts`, p. ej. `useSalas`, `useCrearSala`, `useCrearReserva`; las mutaciones
+  invalidan su `queryKey`). Verificación del front: `npm run build` (tsc+vite) y `npm run lint` (oxlint).
+- **Convención de fechas del front** (`src/lib/fecha.ts`): al crear reservas se envía un `OffsetDateTime`
+  ISO con el **offset local del navegador** (`aOffsetIso(fecha, hora)` → p. ej. `...T10:00:00-03:00`),
+  porque el backend evalúa el horario permitido (09:00–18:00, máx. 4 h) sobre la **hora local del offset
+  enviado**. El modal de reserva ofrece slots de 30 min dentro de esa franja y valida fin>inicio y ≤4 h en
+  cliente, pero el backend sigue siendo la fuente de verdad (409 solape / 400 regla de negocio).
 - **IMPORTANTE — el rol ahora viaja al cliente** (cambio de backend hecho en Task 16 para habilitar el
   front). Antes, el JWT solo llevaba el `username` (subject) y `AuthResponse` no exponía el rol, así que
   el cliente no podía saber si era ADMIN o USER. Ahora: `AuthResponse` incluye `username` y `rol`, y el

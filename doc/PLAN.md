@@ -97,8 +97,8 @@ Cada tarea se desarrolla en su rama `task-<n>-<nombre>` (desde `develop`), termi
   (antes *flaky*). Sin tests nuevos; 73 tests en total.
 - **Task 16 — `feature/task-16-sala-front`**: **frontend** `sala-front/` (React 19 + TS, Vite, Tailwind v4,
   Redux Toolkit, TanStack Query, React Router). Entrega por etapas: **A** (scaffold + login/registro +
-  auth/routing por rol, hecha), **B** (salas: carrusel USER / tabla ADMIN), **C** (reservas, solo ADMIN),
-  **D** (usuarios, solo ADMIN). Requirió un pequeño cambio de backend: exponer el `rol` en `AuthResponse`
+  auth/routing por rol, hecha), **B** (salas: carrusel USER + reservar / tabla ADMIN + crear sala, hecha),
+  **C** (reservas, solo ADMIN), **D** (usuarios, solo ADMIN). Requirió un pequeño cambio de backend: exponer el `rol` en `AuthResponse`
   y como claim del JWT (la autorización del servidor no cambia). Dev vía proxy de Vite `/api → :8080`.
 
 ## Verificación end-to-end

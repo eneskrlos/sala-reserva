@@ -23,7 +23,7 @@ Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuar
 | 13 | Mejora: Gestión de usuarios (cambio de contraseña, bloqueo) + rate limiting del login | `feature/task-13` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
 | 14 | Mejora: Observabilidad y operación (Actuator, métricas Prometheus, logs JSON, Dockerfile) | `feature/task-14` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
 | 15 | Fix: Traducir el deadlock de concurrencia (40P01) a 409 en `ReservaService.crear` | `feature/task-15` | ✅ Hecha | Sí (commit `cbf7efa`, PR #3) |
-| 16 | Front (Etapa A): scaffold React+TS + login/registro + auth/routing por rol (+ backend expone rol) | `feature/task-16-sala-front` | 🟦 En progreso | Pendiente (confirmación/push por el usuario) |
+| 16 | Front `sala-front` (React+TS). A: auth/routing. B: salas (carrusel USER + reservar / tabla ADMIN + crear) | `feature/task-16-sala-front` | 🟦 En progreso (A, B hechas; faltan C, D) | Pendiente (confirmación/push por el usuario) |
 
 ## Bitácora
 - **2026-11-24** — Inicio del proyecto. Lectura de `promt_init.txt`, confirmación de decisiones
@@ -187,3 +187,13 @@ Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuar
   `AuthService`); la autorización en el servidor sigue basándose en las *authorities*, no en el token.
   Verificado: front `npm run build` (tsc + vite) y `npm run lint` (oxlint) limpios; backend **73 tests
   en verde** tras el cambio de auth. **Confirmación, commit y push pendientes (los realiza el usuario).**
+- **2026-12-16** — Task 16, **Etapa B del frontend** (salas). Vista `/salas` que se bifurca por rol:
+  **USER** ve un **carrusel estilo airbnb** (`SalasCarousel` + `SalaCard` con scroll-snap y botones) y
+  puede **reservar** desde un modal (`ReservaModal`: fecha + franja 09:00–18:00 en slots de 30 min +
+  responsable prefijado con su usuario; construye el `OffsetDateTime` con offset local y maneja 409/400
+  del backend). **ADMIN** ve una **tabla** de salas (`SalasTable`) y puede **crear sala** (`CrearSalaModal`).
+  Capa de datos con **TanStack Query**: `useSalas` (GET público), `useCrearSala` y `useCrearReserva`
+  (mutaciones que invalidan sus listados). Nuevos helpers de fecha (`lib/fecha.ts`) y UI reutilizable
+  (`Modal`, `Badge`). Estados de carga/error/vacío cubiertos. Verificado: `npm run build` (tsc+vite) y
+  `npm run lint` (oxlint) limpios. Pendiente verificación E2E en navegador (no ejecutada en este entorno).
+  **Confirmación, commit y push pendientes (los realiza el usuario).**
