@@ -27,7 +27,23 @@ app:
   jwt:
     # Secreto HMAC-SHA256 (mínimo 32 bytes). Sobrescribir en producción vía JWT_SECRET.
     secret: ${JWT_SECRET:cambiar-este-secreto-super-seguro-para-sala-reserva-jwt-2026}
-    expiration-ms: ${JWT_EXPIRATION_MS:3600000}   # 1 hora
+    expiration-ms: ${JWT_EXPIRATION_MS:900000}   # 15 min (access)
+    refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000} # 7 días (refresh)
+  # Reglas de negocio de reservas (la ventana horaria usa la hora local del offset enviado)
+  reservas:
+    hora-apertura: ${RESERVAS_HORA_APERTURA:09:00}     # inicio no antes de esta hora
+    hora-cierre: ${RESERVAS_HORA_CIERRE:18:00}         # fin no después de esta hora
+    duracion-maxima: ${RESERVAS_DURACION_MAXIMA:PT4H}  # duración máxima (ISO-8601, 4 h)
+    # Zona por defecto del filtro GET /api/reservas?fecha=... cuando no se envía ?zona (IANA zone id)
+    zona-horaria: ${RESERVAS_ZONA_HORARIA:America/Sao_Paulo}
+  # Protección del login (gestión de usuarios y rate limiting)
+  seguridad:
+    login:
+      # Fallos consecutivos por usuario antes de bloquear la cuenta automáticamente
+      max-intentos: ${LOGIN_MAX_INTENTOS:5}
+      # Rate limiting por usuario+IP: fallos permitidos dentro de la ventana antes del 429
+      rate-limit-intentos: ${LOGIN_RATE_LIMIT_INTENTOS:5}
+      rate-limit-ventana: ${LOGIN_RATE_LIMIT_VENTANA:PT15M}  # ventana (ISO-8601, 15 min)
 
 # Documentación OpenAPI / Swagger UI
 springdoc:
@@ -35,3 +51,33 @@ springdoc:
     path: /swagger-ui.html
   api-docs:
     path: /v3/api-docs
+
+# Observabilidad (Spring Boot Actuator + métricas Prometheus)
+management:
+  endpoints:
+    web:
+      exposure:
+        # health e info son públicos; metrics y prometheus quedan tras rol ADMIN (SecurityConfig)
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      # Anónimo ve solo el estado (UP/DOWN); un ADMIN autenticado ve el detalle por componentes
+      show-details: when-authorized
+      show-components: when-authorized
+      roles: ADMIN
+  info:
+    env:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+# Datos expuestos en /actuator/info
+info:
+  app:
+    name: ${spring.application.name}
+    description: API REST para reservar salas de reuniones

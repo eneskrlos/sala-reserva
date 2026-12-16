@@ -3,6 +3,8 @@ package com.reuniones.salareserva.shared.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.reuniones.salareserva.auth.jwt.JwtAuthenticationFilter;
 import com.reuniones.salareserva.auth.jwt.JwtProperties;
+import com.reuniones.salareserva.auth.seguridad.SeguridadLoginProperties;
+import com.reuniones.salareserva.reservas.ReglasReservaProperties;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Map;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -32,7 +34,8 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
  */
 @Configuration
 @EnableWebSecurity
-@EnableConfigurationProperties(JwtProperties.class)
+@EnableConfigurationProperties({JwtProperties.class, ReglasReservaProperties.class,
+        SeguridadLoginProperties.class})
 public class SecurityConfig {
 
     private static final String[] RUTAS_PUBLICAS = {
@@ -57,10 +60,18 @@ public class SecurityConfig {
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(RUTAS_PUBLICAS).permitAll()
+                        // Observabilidad: health e info públicos (balanceador/monitoreo);
+                        // metrics, prometheus y demás endpoints de Actuator solo ADMIN.
+                        .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
+                        .requestMatchers("/actuator/**").hasRole("ADMIN")
                         // Consultas públicas
                         .requestMatchers(HttpMethod.GET, "/api/salas/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/reservas/**").permitAll()
-                        // El resto (POST/DELETE de salas y reservas) requiere autenticación
+                        .requestMatchers(HttpMethod.POST, "/api/salas").hasRole("ADMIN")
+                        // Gestión de usuarios: el propio usuario cambia su contraseña;
+                        // el resto (listar, resetear, bloquear/desbloquear) es solo ADMIN.
+                        .requestMatchers(HttpMethod.PUT, "/api/usuarios/me/password").authenticated()
+                        .requestMatchers("/api/usuarios/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(authenticationEntryPoint())

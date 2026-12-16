@@ -23,6 +23,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <springdoc.version>2.6.0</springdoc.version>
         <jjwt.version>0.12.6</jjwt.version>
+        <logstash.version>8.0</logstash.version>
         <!-- Versión de API de Docker que usará docker-java (Testcontainers) en los tests.
              Docker Engine 29 exige API >= 1.44; sin esto, el ping usa 1.32 y falla. -->
         <docker.api.version>1.44</docker.api.version>
@@ -88,6 +89,24 @@
             <version>${springdoc.version}</version>
         </dependency>
 
+        <!-- Observabilidad: Actuator (health/info/metrics) + métricas Prometheus -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- Logs estructurados (JSON) para el perfil 'prod' -->
+        <dependency>
+            <groupId>net.logstash.logback</groupId>
+            <artifactId>logstash-logback-encoder</artifactId>
+            <version>${logstash.version}</version>
+        </dependency>
+
         <!-- Lombok (reduce boilerplate) -->
         <dependency>
             <groupId>org.projectlombok</groupId>
@@ -137,6 +156,14 @@
                         </exclude>
                     </excludes>
                 </configuration>
+                <executions>
+                    <!-- Genera build-info.properties para poblar /actuator/info -->
+                    <execution>
+                        <goals>
+                            <goal>build-info</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

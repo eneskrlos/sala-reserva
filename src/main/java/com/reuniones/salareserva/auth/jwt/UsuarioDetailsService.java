@@ -28,6 +28,9 @@ public class UsuarioDetailsService implements UserDetailsService {
 
         return User.withUsername(usuario.getUsername())
                 .password(usuario.getPassword())
+                // Una cuenta bloqueada (activo = false) queda deshabilitada: aunque tenga
+                // un JWT aún vigente, deja de poder autenticarse en cada petición.
+                .disabled(!Boolean.TRUE.equals(usuario.getActivo()))
                 .authorities(List.of(new SimpleGrantedAuthority("ROLE_" + usuario.getRol())))
                 .build();
     }

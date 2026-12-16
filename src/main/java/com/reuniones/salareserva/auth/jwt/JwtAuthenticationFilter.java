@@ -50,7 +50,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (username != null
                     && SecurityContextHolder.getContext().getAuthentication() == null) {
                 UserDetails userDetails = usuarioDetailsService.loadUserByUsername(username);
-                if (jwtService.esValido(token, userDetails)) {
+                // userDetails.isEnabled() == false => cuenta bloqueada: el token deja de
+                // valer aunque no haya expirado (el filtro no pasa por el AuthenticationProvider).
+                if (userDetails.isEnabled() && jwtService.esValido(token, userDetails)) {
                     UsernamePasswordAuthenticationToken auth =
                             new UsernamePasswordAuthenticationToken(
                                     userDetails, null, userDetails.getAuthorities());

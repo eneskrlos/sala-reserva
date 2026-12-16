@@ -1,9 +1,11 @@
 package com.reuniones.salareserva.reservas;
 
 import com.reuniones.salareserva.reservas.dto.CrearReservaRequest;
+import com.reuniones.salareserva.reservas.dto.ReservaFiltro;
 import com.reuniones.salareserva.reservas.dto.ReservaResponse;
 import com.reuniones.salareserva.shared.dto.PaginaResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
@@ -42,15 +44,30 @@ public class ReservaController {
     }
 
     @GetMapping
-    @Operation(summary = "Lista reservas (público) con filtros por sala y fecha, paginado")
+    @Operation(summary = "Lista reservas (público) con filtros y orden, paginado")
     public ResponseEntity<PaginaResponse<ReservaResponse>> listar(
             @RequestParam(required = false) Long salaId,
+            @Parameter(description = "Día único (YYYY-MM-DD). Devuelve las reservas que se solapan con ese día.")
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
+            @Parameter(description = "Inicio del rango de días (YYYY-MM-DD, inclusive).")
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @Parameter(description = "Fin del rango de días (YYYY-MM-DD, inclusive).")
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
+            @Parameter(description = "Responsable a buscar (contiene, sin distinguir mayúsculas).")
+            @RequestParam(required = false) String responsable,
+            @Parameter(description = "Estado exacto: ACTIVA o CANCELADA.")
+            @RequestParam(required = false) String estado,
+            @Parameter(description = "Zona horaria (IANA zone id, p. ej. America/Sao_Paulo) para "
+                    + "interpretar fecha/desde/hasta. Si se omite, se usa la zona por defecto.")
+            @RequestParam(required = false) String zona,
             @ParameterObject @PageableDefault(size = 20, sort = "inicio", direction = Sort.Direction.ASC)
             Pageable pageable) {
+        ReservaFiltro filtro = new ReservaFiltro(salaId, fecha, desde, hasta, responsable, estado, zona);
         return ResponseEntity.ok(
-                PaginaResponse.from(reservaService.listar(salaId, fecha, pageable)));
+                PaginaResponse.from(reservaService.listar(filtro, pageable)));
     }
 
     @DeleteMapping("/{id}")
