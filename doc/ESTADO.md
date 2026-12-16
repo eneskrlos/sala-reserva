@@ -22,7 +22,8 @@ Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuar
 | 12 | Mejora: Filtros y orden adicionales (responsable, estado, rango de fechas) | `feature/task-12` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
 | 13 | Mejora: Gestión de usuarios (cambio de contraseña, bloqueo) + rate limiting del login | `feature/task-13` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
 | 14 | Mejora: Observabilidad y operación (Actuator, métricas Prometheus, logs JSON, Dockerfile) | `feature/task-14` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
-| 15 | Fix: Traducir el deadlock de concurrencia (40P01) a 409 en `ReservaService.crear` | `feature/task-15` | ✅ Hecha | Pendiente (confirmación/push por el usuario) |
+| 15 | Fix: Traducir el deadlock de concurrencia (40P01) a 409 en `ReservaService.crear` | `feature/task-15` | ✅ Hecha | Sí (commit `cbf7efa`, PR #3) |
+| 16 | Front (Etapa A): scaffold React+TS + login/registro + auth/routing por rol (+ backend expone rol) | `feature/task-16-sala-front` | 🟦 En progreso | Pendiente (confirmación/push por el usuario) |
 
 ## Bitácora
 - **2026-11-24** — Inicio del proyecto. Lectura de `promt_init.txt`, confirmación de decisiones
@@ -174,3 +175,15 @@ Leyenda: ⬜ Pendiente · 🟦 En progreso · ✅ Hecha (confirmada por el usuar
   concurrencia **pasa 4/4 corridas seguidas** aun con *deadlocks* registrados en el log, y la **suite
   completa queda en 73 tests en verde** (`mvn test`, Testcontainers Postgres).
   **Confirmación, commit y push pendientes (los realiza el usuario).**
+- **2026-12-16** — Task 16, **Etapa A del frontend** (`sala-front/`). Nueva SPA en **React 19 + TypeScript
+  (Vite 8)** con **Tailwind CSS v4**, **Redux Toolkit** (sesión), **TanStack Query** (estado de servidor)
+  y **React Router** (enrutado + guardas por rol). Incluye: login y registro (con auto-login tras
+  registrarse), cliente **axios** con *interceptor* que adjunta el token y **refresca en 401**
+  (single-flight), persistencia de sesión en `localStorage`, guardas `ProtectedRoute`/`RoleRoute`,
+  layout con navbar según rol y placeholders de las vistas de salas/reservas/usuarios (Etapas B/C/D).
+  Diseño sobrio ("colores serios"): neutros cálidos + acento teal. En dev, **proxy de Vite** `/api →
+  :8080` (sin tocar CORS). **Cambio de backend necesario**: el `rol` no viajaba al cliente, así que
+  `AuthResponse` ahora incluye `username` y `rol`, y el JWT lleva un claim `rol` (`JwtService`,
+  `AuthService`); la autorización en el servidor sigue basándose en las *authorities*, no en el token.
+  Verificado: front `npm run build` (tsc + vite) y `npm run lint` (oxlint) limpios; backend **73 tests
+  en verde** tras el cambio de auth. **Confirmación, commit y push pendientes (los realiza el usuario).**

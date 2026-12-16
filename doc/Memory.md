@@ -282,8 +282,25 @@ Handler (ProblemDetail RFC-7807), Builder, Dependency Injection, Filter Chain (J
   `ReservaConcurrenciaIntegrationTest` (que solo tolera `SolapeReservaException`) deja de ser *flaky*:
   pasa de forma estable aunque el log registre deadlocks. Alternativa más "pura" descartada por
   complejidad: reintentar la transacción en deadlock (requiere el reintento fuera de `@Transactional`).
+- **Frontend `sala-front/`** (Task 16, Etapa A). SPA independiente en **React 19 + TypeScript (Vite 8)**,
+  **Tailwind CSS v4** (`@tailwindcss/vite`, tema sobrio: neutros stone + acento teal como `--color-brand-*`),
+  **Redux Toolkit** (estado de sesión: `authSlice`, persistido en `localStorage` bajo `sala.auth`),
+  **TanStack Query** (estado de servidor) y **React Router** (guardas `ProtectedRoute` + `RoleRoute`).
+  Cliente HTTP `src/api/client.ts`: axios con *interceptor* que adjunta `Authorization: Bearer` y, ante
+  **401**, refresca el token una sola vez (single-flight) y reintenta; si falla, cierra sesión. En dev,
+  **proxy de Vite** (`/api → http://localhost:8080`) evita CORS (el backend no lo configura). Entrega por
+  etapas: A (auth+routing, hecha), B (salas: carrusel USER / tabla ADMIN), C (reservas ADMIN), D (usuarios
+  ADMIN). Verificación del front: `npm run build` (tsc+vite) y `npm run lint` (oxlint).
+- **IMPORTANTE — el rol ahora viaja al cliente** (cambio de backend hecho en Task 16 para habilitar el
+  front). Antes, el JWT solo llevaba el `username` (subject) y `AuthResponse` no exponía el rol, así que
+  el cliente no podía saber si era ADMIN o USER. Ahora: `AuthResponse` incluye `username` y `rol`, y el
+  JWT lleva un claim `rol` (`JwtService.generarToken(username, rol)` + `extraerRol`). **La autorización
+  del servidor NO cambió**: sigue basándose en las *authorities* de `UserDetails`; el claim es solo
+  informativo para el cliente. `JwtService.generarToken(username)` se mantuvo como overload para no
+  romper `JwtServiceTest`.
 - **Estado del proyecto**: completadas las 7 tareas base + Task 8 (roles + refresh tokens) + Task 9
   (reglas de negocio) + Task 10 (zona del filtro) + Task 11 (cobertura de pruebas) + Task 12
   (filtros y orden) + Task 13 (gestión de usuarios + rate limiting) + Task 14 (observabilidad y
-  operación) + Task 15 (fix deadlock de concurrencia → 409). **73 tests en verde.** Flujo de trabajo: rama por tarea (`feature/task-<n>`), reporte +
+  operación) + Task 15 (fix deadlock de concurrencia → 409). **Backend: 73 tests en verde.** En curso:
+  Task 16 (frontend `sala-front`, Etapa A). Flujo de trabajo: rama por tarea (`feature/task-<n>`), reporte +
   confirmación por tarea, **commit y push por el usuario**.

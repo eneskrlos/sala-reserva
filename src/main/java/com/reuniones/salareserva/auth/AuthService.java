@@ -107,18 +107,21 @@ public class AuthService {
         }
 
         controlAcceso.exito(username, ip);
-        String token = jwtService.generarToken(username);
         Usuario autenticado = usuario != null ? usuario
                 : usuarioRepository.findByUsername(username)
                         .orElseThrow(() -> new RecursoNoEncontradoException("usuario", username));
+        String token = jwtService.generarToken(username, autenticado.getRol());
         String refreshToken = refreshTokenService.crear(autenticado).token();
-        return AuthResponse.bearer(token, jwtService.getExpirationMs(), refreshToken);
+        return AuthResponse.bearer(token, jwtService.getExpirationMs(), refreshToken,
+                autenticado.getUsername(), autenticado.getRol());
     }
 
     public AuthResponse refrescar(RefreshRequest req) {
-
-       String username = refreshTokenService.validar(req.refreshToken()).username();
-       String token = jwtService.generarToken(username);
-       return AuthResponse.bearer(token, jwtService.getExpirationMs(), req.refreshToken());
+        String username = refreshTokenService.validar(req.refreshToken()).username();
+        Usuario usuario = usuarioRepository.findByUsername(username)
+                .orElseThrow(() -> new RecursoNoEncontradoException("usuario", username));
+        String token = jwtService.generarToken(username, usuario.getRol());
+        return AuthResponse.bearer(token, jwtService.getExpirationMs(), req.refreshToken(),
+                usuario.getUsername(), usuario.getRol());
     }
 }
